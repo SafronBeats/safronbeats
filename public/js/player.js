@@ -529,4 +529,19 @@ setPlayUI(false);
 drawArm();
 loadBeats();
 raf = requestAnimationFrame(frame);
+
+/* ================= embed height report ================= */
+// When embedded (?embed=1), tell the parent page how tall the room is so it can size the iframe.
+function reportEmbedHeight() {
+  if (!document.documentElement.classList.contains('embed')) return;
+  const h = document.querySelector('.room').scrollHeight;
+  try { parent.postMessage({ type: 'hifiwalnut:height', height: h }, location.origin); } catch (e) {}
+}
+if (document.documentElement.classList.contains('embed')) {
+  reportEmbedHeight();
+  // re-report after beats load (playlist height changes) and periodically as layout settles
+  setTimeout(reportEmbedHeight, 600);
+  setTimeout(reportEmbedHeight, 1600);
+  window.addEventListener('resize', reportEmbedHeight);
+}
 })();

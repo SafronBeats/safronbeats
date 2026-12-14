@@ -36,6 +36,27 @@
 
   <section class="hero" id="hero" aria-label="Latest drop"></section>
 
+  <!-- listening room band -->
+  <section class="listen-band" aria-label="The listening room">
+    <div class="wrap">
+      <div class="listen-head">
+        <div>
+          <div class="eyebrow">Hi-Fi Walnut</div>
+          <h2 class="display" style="font-size:clamp(26px,3vw,38px);margin:8px 0 0">The listening room</h2>
+        </div>
+        <a class="btn ghost" href="/player">Open the full room →</a>
+      </div>
+      <iframe
+        id="listenFrame"
+        src="/player?embed=1"
+        title="Hi-Fi Walnut — the listening room"
+        loading="lazy"
+        allow="autoplay"
+        style="width:100%;border:0;height:0;display:block;border-radius:10px;overflow:hidden"
+      ></iframe>
+    </div>
+  </section>
+
   <!-- catalog -->
   <section class="catalog" id="catalog">
     <div class="wrap">
@@ -199,5 +220,18 @@
 <audio id="audio" preload="metadata"></audio>
 
 <script src="/js/store.js"></script>
+<script>
+// Listen band: size the iframe to its content once it loads (the embed page reports its height).
+(function () {
+  var f = document.getElementById('listenFrame');
+  if (!f) return;
+  window.addEventListener('message', function (e) {
+    if (e.origin !== location.origin) return;
+    if (e.data && e.data.type === 'hifiwalnut:height' && typeof e.data.height === 'number') {
+      f.style.height = Math.ceil(e.data.height) + 'px';
+    }
+  });
+})();
+</script>
 </body>
 </html>

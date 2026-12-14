@@ -247,3 +247,12 @@ body{font-family:var(--serif);min-height:100vh;overflow-x:hidden;-webkit-font-sm
   .sleeve{font-size:11px}
 }
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
+
+/* ---------- embed mode (?embed=1) ---------- */
+html.embed .brand{display:none}
+html.embed .fine{display:none}
+html.embed .room{max-width:1180px;padding:14px clamp(12px,2.4vw,28px) 18px}
+html.embed .stage{grid-template-columns:minmax(0,1.2fr) minmax(300px,1fr);gap:clamp(16px,2.6vw,36px)}
+html.embed .keys{display:none}
+html.embed .lease{margin-top:10px}
+html.embed .crate{margin-top:10px;padding-top:10px}

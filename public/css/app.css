@@ -777,3 +777,20 @@ button, input, select, textarea { font: inherit; color: inherit; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.001ms !important; animation-iteration-count: 1 !important; transition-duration: 0.001ms !important; }
 }
+
+/* ============================================================
+   Hi-Fi Walnut listening-room band on the homepage
+   ============================================================ */
+.listen-band { padding: 56px 0 8px; }
+.listen-head {
+  display: flex; justify-content: space-between; align-items: end; gap: 20px; flex-wrap: wrap;
+  margin-bottom: 18px;
+}
+.listen-head .eyebrow { color: var(--accent); }
+.listen-band iframe {
+  box-shadow: 0 30px 60px rgba(0, 0, 0, 0.55);
+  background: #1f3b2d;
+}
+@media (max-width: 700px) {
+  .listen-band { padding: 40px 0 4px; }
+}

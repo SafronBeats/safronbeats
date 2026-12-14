@@ -12,7 +12,7 @@
 </head>
 <body>
 <canvas id="felt" aria-hidden="true"></canvas>
-<div class="room">
+<div class="room embed-room">
   <header class="brand">
     <div class="logo">
       <svg viewBox="0 0 34 34" aria-hidden="true"><circle cx="17" cy="17" r="15.5" fill="none" stroke="#c9a227" stroke-width="1"/><circle cx="17" cy="17" r="11" fill="#1a1512" stroke="#c9a227" stroke-width=".6"/><circle cx="17" cy="17" r="8.6" fill="none" stroke="rgba(239,230,216,.25)" stroke-width=".4"/><circle cx="17" cy="17" r="6.8" fill="none" stroke="rgba(239,230,216,.2)" stroke-width=".4"/><circle cx="17" cy="17" r="3.4" fill="#c9a227"/><circle cx="17" cy="17" r=".8" fill="#1a1512"/></svg>
@@ -334,6 +334,12 @@
 </div>
 
 <audio id="audioEl" preload="auto" crossorigin="anonymous"></audio>
+<script>
+// Embed mode: ?embed=1 hides the header + fine print and compacts the layout for iframing.
+if (new URLSearchParams(location.search).get('embed') === '1') {
+  document.documentElement.classList.add('embed');
+}
+</script>
 <script src="/js/player.js"></script>
 </body>
 </html>
