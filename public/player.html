@@ -4,51 +4,335 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Hi-Fi Walnut — SAFRON BEATS listening room</title>
-<meta name="description" content="A private listening room for SAFRON BEATS instrumentals. Hi-fi walnut turntable, warm lamp light, cream VU meters — press play and drop the needle.">
+<meta name="description" content="A private listening room for SAFRON BEATS instrumentals. Walnut turntable, tracking tonearm, analogue VU meters — drop the needle on the whole catalogue.">
 <meta name="theme-color" content="#1f3b2d">
 <link rel="stylesheet" href="/css/app.css">
 <link rel="stylesheet" href="/css/player.css">
 <link rel="icon" href="/assets/favicon.svg" type="image/svg">
 </head>
-<body class="hiwi-body">
+<body>
+<canvas id="felt" aria-hidden="true"></canvas>
+<div class="room">
+  <header class="brand">
+    <div class="logo">
+      <svg viewBox="0 0 34 34" aria-hidden="true"><circle cx="17" cy="17" r="15.5" fill="none" stroke="#c9a227" stroke-width="1"/><circle cx="17" cy="17" r="11" fill="#1a1512" stroke="#c9a227" stroke-width=".6"/><circle cx="17" cy="17" r="8.6" fill="none" stroke="rgba(239,230,216,.25)" stroke-width=".4"/><circle cx="17" cy="17" r="6.8" fill="none" stroke="rgba(239,230,216,.2)" stroke-width=".4"/><circle cx="17" cy="17" r="3.4" fill="#c9a227"/><circle cx="17" cy="17" r=".8" fill="#1a1512"/></svg>
+      <h1>Hi-Fi <em>Walnut</em></h1>
+    </div>
+    <p class="brand-back"><a href="/">← SAFRON BEATS</a><br><b>The Listening Room</b> · the catalogue, on vinyl</p>
+  </header>
 
-<header class="hiwi-top">
-  <a href="/" class="hiwi-back" aria-label="Back to the store">← SAFRON BEATS</a>
-  <div class="hiwi-titlewrap">
-    <h1 class="hiwi-title">Hi-Fi Walnut</h1>
-    <p class="hiwi-sub">a private listening room</p>
-  </div>
-</header>
+  <main class="stage">
+    <div class="left">
+      <section class="deck" id="deck" aria-label="Turntable">
+        <svg class="plinth" viewBox="0 0 1000 780" aria-hidden="true">
+          <defs>
+            <filter id="wood" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB">
+              <feTurbulence type="fractalNoise" baseFrequency="0.0026 0.06" numOctaves="4" seed="11" result="t"/>
+              <feColorMatrix in="t" type="matrix" values="0.66 0 0 0 0.0  0.44 0 0 0 -0.01  0.31 0 0 0 -0.02  0 0 0 0 1"/>
+            </filter>
+            <filter id="figure" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB">
+              <feTurbulence type="fractalNoise" baseFrequency="0.0012 0.018" numOctaves="2" seed="4" result="f"/>
+              <feColorMatrix in="f" type="matrix" values="0 0 0 0 0.12  0 0 0 0 0.06  0 0 0 0 0.03  1.8 0 0 0 -0.72"/>
+            </filter>
+            <linearGradient id="lampLight" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0" stop-color="#ffd9a8" stop-opacity=".30"/>
+              <stop offset=".42" stop-color="#ffd9a8" stop-opacity="0"/>
+              <stop offset=".7" stop-color="#000" stop-opacity=".08"/>
+              <stop offset="1" stop-color="#000" stop-opacity=".38"/>
+            </linearGradient>
+            <radialGradient id="well" cx="400" cy="390" r="356" gradientUnits="userSpaceOnUse">
+              <stop offset=".9" stop-color="#000" stop-opacity="0"/>
+              <stop offset=".95" stop-color="#000" stop-opacity=".5"/>
+              <stop offset="1" stop-color="#000" stop-opacity="0"/>
+            </radialGradient>
+            <linearGradient id="brassG" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0" stop-color="#f3dc8b"/><stop offset=".45" stop-color="#c9a227"/><stop offset="1" stop-color="#7d620f"/>
+            </linearGradient>
+            <linearGradient id="brassH" x1="0" y1="0" x2="1" y2="0">
+              <stop offset="0" stop-color="#8a6d12"/><stop offset=".3" stop-color="#f0d77e"/><stop offset=".55" stop-color="#c9a227"/><stop offset="1" stop-color="#7d620f"/>
+            </linearGradient>
+            <radialGradient id="aluR" cx=".38" cy=".32" r=".75">
+              <stop offset="0" stop-color="#ffffff"/><stop offset=".45" stop-color="#c3c7cd"/><stop offset="1" stop-color="#6d737b"/>
+            </radialGradient>
+            <radialGradient id="strobeGlow" cx="0" cy="0" r="1">
+              <stop offset="0" stop-color="#ffb04a" stop-opacity=".9"/><stop offset="1" stop-color="#ff8a2a" stop-opacity="0"/>
+            </radialGradient>
+            <clipPath id="pclip"><rect width="1000" height="780" rx="28"/></clipPath>
+          </defs>
+          <g clip-path="url(#pclip)">
+            <rect width="1000" height="780" fill="#5c3d2e"/>
+            <rect width="1000" height="780" filter="url(#wood)"/>
+            <rect width="1000" height="780" filter="url(#figure)"/>
+            <rect width="1000" height="780" fill="url(#lampLight)"/>
+            <rect x="2.5" y="2.5" width="995" height="775" rx="26" fill="none" stroke="#ffe2bd" stroke-opacity=".22" stroke-width="3"/>
+            <rect x="1" y="1" width="998" height="778" rx="27" fill="none" stroke="#000" stroke-opacity=".45" stroke-width="2"/>
+            <rect x="20" y="20" width="960" height="740" rx="18" fill="none" stroke="#c9a227" stroke-opacity=".5" stroke-width="1.4"/>
+            <!-- hinges -->
+            <rect x="150" y="-6" width="96" height="18" rx="3" fill="url(#brassG)" stroke="#5a4508" stroke-width="1"/>
+            <rect x="754" y="-6" width="96" height="18" rx="3" fill="url(#brassG)" stroke="#5a4508" stroke-width="1"/>
+            <!-- platter well -->
+            <circle cx="400" cy="390" r="356" fill="url(#well)"/>
+            <circle cx="400" cy="390" r="338" fill="#160f0b"/>
+            <circle cx="400" cy="390" r="338" fill="none" stroke="#000" stroke-opacity=".6" stroke-width="2"/>
+            <!-- strobe lamp -->
+            <g transform="translate(152 634)">
+              <circle r="46" fill="url(#strobeGlow)" opacity=".55"/>
+              <rect x="-15" y="-10" width="30" height="20" rx="4" fill="#1a1411" stroke="#c9a227" stroke-opacity=".6"/>
+              <rect x="-10" y="-6" width="20" height="12" rx="2" fill="#ffb04a" opacity=".9"/>
+            </g>
+            <!-- tonearm board -->
+            <circle cx="850" cy="150" r="70" fill="#1a1411"/>
+            <circle cx="850" cy="150" r="70" fill="none" stroke="url(#brassH)" stroke-width="3"/>
+            <circle cx="850" cy="150" r="56" fill="none" stroke="#c9a227" stroke-opacity=".35" stroke-width="1"/>
+            <g stroke="#c9a227" stroke-opacity=".5" stroke-width="1.2">
+              <path d="M850 84v8M850 208v8M784 150h8M908 150h8M803 103l6 6M891 191l6 6M897 103l-6 6M803 197l6-6"/>
+            </g>
+            <circle cx="850" cy="150" r="40" fill="url(#aluR)"/>
+            <!-- anti-skate + cue lever -->
+            <g transform="translate(944 150)">
+              <circle r="18" fill="url(#aluR)" stroke="#000" stroke-opacity=".4"/>
+              <path d="M0 -14v8" stroke="#2a2a2a" stroke-width="2"/>
+              <text y="34" text-anchor="middle" font-family="Palatino Linotype, P052, Georgia, serif" font-size="11" letter-spacing="1.5" fill="#ecd27a" fill-opacity=".8">SKATE</text>
+            </g>
+            <g transform="translate(944 252)">
+              <rect x="-9" y="-30" width="18" height="60" rx="9" fill="#140e0b"/>
+              <g id="cueLever"><rect x="-4" y="-26" width="8" height="30" rx="4" fill="url(#brassG)"/><circle cy="-26" r="8" fill="url(#brassG)" stroke="#5a4508"/></g>
+              <text y="48" text-anchor="middle" font-family="Palatino Linotype, P052, Georgia, serif" font-size="11" letter-spacing="1.5" fill="#ecd27a" fill-opacity=".8">CUE</text>
+            </g>
+            <!-- arm rest -->
+            <g transform="translate(873 561)">
+              <circle r="20" fill="#000" opacity=".35" transform="translate(4 6)"/>
+              <circle r="17" fill="url(#aluR)"/>
+              <path d="M-13 -3 q13 12 26 0" fill="none" stroke="#1b1b1b" stroke-width="4" stroke-linecap="round"/>
+            </g>
+            <!-- speed marks -->
+            <g font-family="Palatino Linotype, P052, Georgia, serif" fill="#ecd27a" fill-opacity=".85" font-size="17" letter-spacing="1">
+              <text x="224" y="733">33⅓</text>
+              <text x="296" y="733" fill-opacity=".45">45</text>
+              <circle id="led33" cx="214" cy="727" r="4" fill="#3a2508"/>
+              <circle cx="287" cy="727" r="4" fill="#3a2508"/>
+            </g>
+            <!-- nameplate -->
+            <g transform="translate(610 736)">
+              <rect width="232" height="28" rx="3" fill="url(#brassH)" stroke="#5a4508"/>
+              <text x="116" y="19" text-anchor="middle" font-family="Didot, Bodoni 72, Palatino Linotype, P052, Georgia, serif" font-size="13" letter-spacing="3.2" fill="#3b2c06">SAFRON BEATS · W-33</text>
+            </g>
+          </g>
+        </svg>
 
-<main class="room">
-  <section class="deck" aria-label="Turntable">
-    <canvas id="deck" width="880" height="1180" aria-label="Walnut turntable and amplifier. Click a playlist track to drop the needle."></canvas>
-  </section>
+        <div class="platter" aria-hidden="true"><div class="strobe" id="strobe"></div><div class="strobe-lamp"></div><div class="mat"></div></div>
 
-  <aside class="side">
-    <div class="liner-card" id="linerCard">
-      <canvas id="linerArt" width="280" height="280" aria-label="Generative cover art for the selected beat"></canvas>
-      <h2 id="linerTitle">The turntable is warm.</h2>
-      <p id="linerMeta" class="liner-meta">Pick a beat from the playlist and the needle will find the groove.</p>
-      <div class="liner-actions">
-        <a class="liner-btn" id="linerLease" href="/">Lease on the store →</a>
-        <a class="liner-btn ghost" href="/#contact">Request a beat</a>
-      </div>
+        <div class="slot" id="slot" aria-hidden="true">
+          <div class="record" id="record">
+            <div class="dust"></div>
+            <svg class="label" viewBox="-100 -100 200 200">
+              <defs>
+                <path id="arcTop" d="M -73 0 A 73 73 0 1 1 73 0 A 73 73 0 1 1 -73 0"/>
+                <path id="arcBot" d="M -84 0 A 84 84 0 1 0 84 0 A 84 84 0 1 0 -84 0"/>
+              </defs>
+              <g id="labelArt" font-family="Palatino Linotype, P052, Georgia, serif">
+                <circle r="100" fill="#2a1d13"/>
+                <circle r="100" fill="none" stroke="#0e0a08" stroke-width="3"/>
+                <circle r="94" fill="none" stroke="#c9a227" stroke-width="1.3"/>
+                <circle r="56" fill="none" stroke="#efe6d8" stroke-opacity=".3" stroke-width=".7"/>
+                <g transform="translate(0 -38)" fill="#ffc86a">
+                  <circle r="5" cy="-2" opacity=".95"/><circle r="10" cy="-2" opacity=".22"/>
+                  <path d="M-10 9h20" stroke="#c9a227" stroke-width="1.6"/>
+                </g>
+                <text id="labTop" font-size="9.5" letter-spacing="2.2" fill="#efe6d8"><textPath href="#arcTop" startOffset="25%" text-anchor="middle">SAFRON BEATS</textPath></text>
+                <text id="labBot" font-size="6.6" letter-spacing="1.6" fill="#c9a227"><textPath href="#arcBot" startOffset="25%" text-anchor="middle">THE LISTENING ROOM · STEREO</textPath></text>
+                <text id="labTitle" y="22" text-anchor="middle" font-size="8.6" font-style="italic" fill="#efe6d8">—</text>
+                <text id="labMeta" y="37" text-anchor="middle" font-size="6.6" letter-spacing="1.8" fill="#c9a227">33⅓ RPM</text>
+                <text id="labBpm" x="-50" y="4" text-anchor="middle" font-size="6.4" letter-spacing="1" fill="#efe6d8" fill-opacity=".8"></text>
+                <text id="labCat" x="50" y="4" text-anchor="middle" font-size="6.4" letter-spacing="1" fill="#efe6d8" fill-opacity=".8">SB</text>
+              </g>
+            </svg>
+          </div>
+        </div>
+        <div class="specular" id="specular" aria-hidden="true"></div>
+        <div class="spindle" aria-hidden="true"></div>
+        <button type="button" class="hit" id="recHit" aria-label="Play the record"></button>
+
+        <svg class="arm" viewBox="0 0 1000 780" aria-hidden="true" style="pointer-events:none">
+          <defs>
+            <linearGradient id="tubeG" gradientUnits="userSpaceOnUse" x1="0" y1="-7" x2="0" y2="7">
+              <stop offset="0" stop-color="#f7f8f9"/><stop offset=".35" stop-color="#d4d8dd"/><stop offset=".7" stop-color="#8e949b"/><stop offset="1" stop-color="#5a5f66"/>
+            </linearGradient>
+            <linearGradient id="cwG" gradientUnits="userSpaceOnUse" x1="0" y1="-26" x2="0" y2="26">
+              <stop offset="0" stop-color="#f6e09a"/><stop offset=".4" stop-color="#c9a227"/><stop offset="1" stop-color="#6f560d"/>
+            </linearGradient>
+            <radialGradient id="gimbal" cx=".35" cy=".3" r=".8"><stop offset="0" stop-color="#fff"/><stop offset=".5" stop-color="#b9bec5"/><stop offset="1" stop-color="#5d636b"/></radialGradient>
+            <filter id="armBlur" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="5"/></filter>
+          </defs>
+          <g id="armShadowOff" transform="translate(6 8)" opacity=".5" filter="url(#armBlur)">
+            <g id="armShadowRot" transform="rotate(90 850 150)">
+              <g transform="translate(850 150)" fill="#000">
+                <rect x="-118" y="-24" width="64" height="48" rx="8"/>
+                <path d="M 22 0 C 220 0 403 -39 459 -16.5" fill="none" stroke="#000" stroke-width="12" stroke-linecap="round"/>
+                <g transform="translate(500 0) rotate(22)"><path d="M-48 -11 L10 -13 L12 13 L-48 11 Z"/></g>
+              </g>
+            </g>
+          </g>
+          <g id="armRot" transform="rotate(90 850 150)">
+            <g transform="translate(850 150)">
+              <!-- counterweight -->
+              <rect x="-58" y="-6" width="60" height="12" rx="3" fill="url(#tubeG)"/>
+              <rect x="-120" y="-25" width="66" height="50" rx="8" fill="url(#cwG)" stroke="#4d3b07" stroke-width="1"/>
+              <g stroke="#6f560d" stroke-opacity=".7" stroke-width="1.2"><path d="M-112 -24v48M-106 -24v48M-100 -24v48M-94 -24v48M-88 -24v48"/></g>
+              <rect x="-72" y="-25" width="4" height="50" fill="#3b2c06" opacity=".45"/>
+              <!-- tube -->
+              <path d="M 22 0 C 220 0 403 -39 459 -16.5" fill="none" stroke="#50555c" stroke-width="12.5" stroke-linecap="round"/>
+              <path d="M 22 0 C 220 0 403 -39 459 -16.5" fill="none" stroke="#dfe3e7" stroke-width="10" stroke-linecap="round"/>
+              <path d="M 22 -2.5 C 220 -2.5 403 -41.5 459 -19" fill="none" stroke="#ffffff" stroke-opacity=".8" stroke-width="2.4" stroke-linecap="round"/>
+              <path d="M 22 3 C 220 3 403 -36 459 -13.5" fill="none" stroke="#6b7179" stroke-opacity=".7" stroke-width="2" stroke-linecap="round"/>
+              <!-- headshell + cartridge; stylus sits exactly 500 units from the pivot -->
+              <g transform="translate(500 0) rotate(22)">
+                <path d="M-50 -10 L-40 -12 L10 -13 L12 13 L-40 12 L-50 10 Z" fill="#26272b" stroke="#0e0e10" stroke-width="1"/>
+                <path d="M-40 -12 L10 -13" stroke="#c9a227" stroke-width="1.2"/>
+                <path d="M9 -12 q18 -4 30 -20" fill="none" stroke="#c7ccd2" stroke-width="3.2" stroke-linecap="round"/>
+                <rect x="-31" y="-9.5" width="34" height="19" rx="2" fill="#111113"/>
+                <rect x="-31" y="-9.5" width="5" height="19" fill="#c9a227"/>
+                <circle cx="-19" cy="-5" r="1.6" fill="#8e949b"/><circle cx="-19" cy="5" r="1.6" fill="#8e949b"/>
+                <circle cx="0" cy="0" r="1.8" fill="#e8e8e8"/>
+              </g>
+              <!-- gimbal -->
+              <circle r="30" fill="url(#gimbal)" stroke="#3e434a" stroke-width="1"/>
+              <circle r="17" fill="url(#cwG)" stroke="#4d3b07" stroke-width="1"/>
+              <circle r="5" fill="#2a2a2a"/>
+            </g>
+          </g>
+        </svg>
+
+        <button type="button" class="startstop" id="deckBtn" aria-label="Start or stop the turntable"><i></i>start · stop</button>
+      </section>
+
+      <section class="amp" id="amp" aria-label="Amplifier with VU meters and volume">
+        <div class="face">
+          <div class="face-top"><span class="lamp"><i></i>Integrated amplifier · A-7</span><span>stereo</span></div>
+          <div class="meters">
+            <svg class="vu" id="vuL" viewBox="0 0 200 130" role="img" aria-label="Left channel VU meter">
+              <defs>
+                <radialGradient id="vuFace" cx=".5" cy=".95" r="1"><stop offset="0" stop-color="#fff8e4"/><stop offset=".55" stop-color="#f1e4c5"/><stop offset="1" stop-color="#d8c49c"/></radialGradient>
+                <radialGradient id="vuWarm" cx=".5" cy="1" r=".9"><stop offset="0" stop-color="#ffb04a" stop-opacity=".62"/><stop offset=".6" stop-color="#ff9a3a" stop-opacity=".2"/><stop offset="1" stop-color="#ff9a3a" stop-opacity="0"/></radialGradient>
+                <linearGradient id="vuGlass" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".45"/><stop offset=".35" stop-color="#fff" stop-opacity="0"/></linearGradient>
+                <linearGradient id="vuBezel" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ecd27a"/><stop offset=".5" stop-color="#9c7b17"/><stop offset="1" stop-color="#5a4508"/></linearGradient>
+              </defs>
+              <rect x="0" y="0" width="200" height="130" rx="8" fill="url(#vuBezel)"/>
+              <rect x="4" y="4" width="192" height="122" rx="6" fill="#0d0a08"/>
+              <rect x="8" y="8" width="184" height="114" rx="4" fill="url(#vuFace)"/>
+              <rect class="glow" x="8" y="8" width="184" height="114" rx="4" fill="url(#vuWarm)"/>
+              <path d="M 29.5 68.9 A 92 92 0 0 1 170.5 68.9" fill="none" stroke="#2a1f16" stroke-width="1.2"/>
+              <path d="M 134.2 38.3 A 96 96 0 0 1 173.5 66.3" fill="none" stroke="#b3261e" stroke-width="4"/>
+              <g stroke="#2a1f16" stroke-width="1.3">
+                <path d="M37.4 60.6 L31.9 54.75M57.4 46.5 L53.7 39.4M71.1 40.7 L68.6 33.1M83.9 37.4 L82.5 29.5M100.3 36 L100.35 28M121 38.4 L122.8 30.6"/>
+              </g>
+              <g stroke="#b3261e" stroke-width="1.3"><path d="M132.8 42.05 L135.7 34.6M145.3 47.9 L149.2 41M158.1 56.7 L163.2 50.5M170.5 68.9 L176.6 63.7"/></g>
+              <g font-family="Palatino Linotype, P052, Georgia, serif" font-size="9" text-anchor="middle" fill="#2a1f16">
+                <text x="25.1" y="50">20</text><text x="49" y="33">10</text><text x="65.5" y="26">7</text><text x="80.7" y="22">5</text><text x="100.4" y="20.5">3</text><text x="125.1" y="23.4">1</text>
+                <text x="139.2" y="27.7" fill="#b3261e">0</text><text x="154.2" y="34.8" fill="#b3261e">1</text><text x="169.5" y="45.3" fill="#b3261e">2</text><text x="182" y="59" fill="#b3261e">3</text>
+                <text x="18" y="66" font-size="11">−</text><text x="184" y="76" font-size="10" fill="#b3261e">+</text>
+              </g>
+              <text x="100" y="84" text-anchor="middle" font-family="Didot, Bodoni 72, Palatino Linotype, P052, Georgia, serif" font-size="19" fill="#2a1f16" letter-spacing="1">VU</text>
+              <text x="100" y="99" text-anchor="middle" font-family="Palatino Linotype, P052, Georgia, serif" font-size="7.5" letter-spacing="2.4" fill="#5b4a37">LEFT</text>
+              <rect x="8" y="108" width="184" height="14" fill="#1a1512"/>
+              <circle id="pkL" cx="178" cy="115" r="3.4" fill="#4a1410"/>
+              <g id="ndL" transform="rotate(-50 100 128)">
+                <line x1="102" y1="127" x2="102" y2="32" stroke="#000" stroke-opacity=".18" stroke-width="1.6"/>
+                <line x1="100" y1="128" x2="100" y2="30" stroke="#1a1410" stroke-width="1.3"/>
+              </g>
+              <circle cx="100" cy="122" r="7" fill="#2a221b" stroke="#c9a227" stroke-opacity=".6"/>
+              <rect x="8" y="8" width="184" height="114" rx="4" fill="url(#vuGlass)"/>
+            </svg>
+
+            <div class="ctrl">
+              <div class="dial">
+                <svg viewBox="-68 -68 136 136" aria-hidden="true">
+                  <g stroke="#ecd27a" stroke-opacity=".6" stroke-width="1.4" stroke-linecap="round">
+                    <path d="M-40.3 40.3 L-44.5 44.5"/><path d="M-51.4 22.9 L-56.8 25.3"/><path d="M-55.6 5.8 L-61.5 6.5"/><path d="M-53.5 -12.3 L-59.1 -13.6"/><path d="M-45.4 -28.4 L-50.2 -31.4"/>
+                    <path d="M-32.3 -40.8 L-35.7 -45.1"/><path d="M-15.1 -51.5 L-16.7 -56.9"/><path d="M3.1 -53.5 L3.4 -59.2"/><path d="M20.9 -49.4 L23.1 -54.6"/><path d="M36.5 -38.9 L40.3 -43"/><path d="M40.3 40.3 L44.5 44.5"/>
+                  </g>
+                  <text x="-50" y="60" font-family="Palatino Linotype, P052, Georgia, serif" font-size="10" fill="#ecd27a" fill-opacity=".7" text-anchor="middle">0</text>
+                  <text x="50" y="60" font-family="Palatino Linotype, P052, Georgia, serif" font-size="10" fill="#ecd27a" fill-opacity=".7" text-anchor="middle">10</text>
+                </svg>
+                <div class="knob" id="knob" role="slider" tabindex="0" aria-label="Volume" aria-valuemin="0" aria-valuemax="100" aria-valuenow="70" aria-valuetext="70 percent">
+                  <div class="pointer" id="pointer"></div>
+                </div>
+              </div>
+              <span class="cap">volume</span>
+              <button type="button" class="mute" id="mute" aria-pressed="false"><span class="sw" aria-hidden="true"></span>mute</button>
+            </div>
+
+            <svg class="vu" id="vuR" viewBox="0 0 200 130" role="img" aria-label="Right channel VU meter">
+              <rect x="0" y="0" width="200" height="130" rx="8" fill="url(#vuBezel)"/>
+              <rect x="4" y="4" width="192" height="122" rx="6" fill="#0d0a08"/>
+              <rect x="8" y="8" width="184" height="114" rx="4" fill="url(#vuFace)"/>
+              <rect class="glow" x="8" y="8" width="184" height="114" rx="4" fill="url(#vuWarm)"/>
+              <path d="M 29.5 68.9 A 92 92 0 0 1 170.5 68.9" fill="none" stroke="#2a1f16" stroke-width="1.2"/>
+              <path d="M 134.2 38.3 A 96 96 0 0 1 173.5 66.3" fill="none" stroke="#b3261e" stroke-width="4"/>
+              <g stroke="#2a1f16" stroke-width="1.3">
+                <path d="M37.4 60.6 L31.9 54.75M57.4 46.5 L53.7 39.4M71.1 40.7 L68.6 33.1M83.9 37.4 L82.5 29.5M100.3 36 L100.35 28M121 38.4 L122.8 30.6"/>
+              </g>
+              <g stroke="#b3261e" stroke-width="1.3"><path d="M132.8 42.05 L135.7 34.6M145.3 47.9 L149.2 41M158.1 56.7 L163.2 50.5M170.5 68.9 L176.6 63.7"/></g>
+              <g font-family="Palatino Linotype, P052, Georgia, serif" font-size="9" text-anchor="middle" fill="#2a1f16">
+                <text x="25.1" y="50">20</text><text x="49" y="33">10</text><text x="65.5" y="26">7</text><text x="80.7" y="22">5</text><text x="100.4" y="20.5">3</text><text x="125.1" y="23.4">1</text>
+                <text x="139.2" y="27.7" fill="#b3261e">0</text><text x="154.2" y="34.8" fill="#b3261e">1</text><text x="169.5" y="45.3" fill="#b3261e">2</text><text x="182" y="59" fill="#b3261e">3</text>
+                <text x="18" y="66" font-size="11">−</text><text x="184" y="76" font-size="10" fill="#b3261e">+</text>
+              </g>
+              <text x="100" y="84" text-anchor="middle" font-family="Didot, Bodoni 72, Palatino Linotype, P052, Georgia, serif" font-size="19" fill="#2a1f16" letter-spacing="1">VU</text>
+              <text x="100" y="99" text-anchor="middle" font-family="Palatino Linotype, P052, Georgia, serif" font-size="7.5" letter-spacing="2.4" fill="#5b4a37">RIGHT</text>
+              <rect x="8" y="108" width="184" height="14" fill="#1a1512"/>
+              <circle id="pkR" cx="178" cy="115" r="3.4" fill="#4a1410"/>
+              <g id="ndR" transform="rotate(-50 100 128)">
+                <line x1="102" y1="127" x2="102" y2="32" stroke="#000" stroke-opacity=".18" stroke-width="1.6"/>
+                <line x1="100" y1="128" x2="100" y2="30" stroke="#1a1410" stroke-width="1.3"/>
+              </g>
+              <circle cx="100" cy="122" r="7" fill="#2a221b" stroke="#c9a227" stroke-opacity=".6"/>
+              <rect x="8" y="8" width="184" height="114" rx="4" fill="url(#vuGlass)"/>
+            </svg>
+          </div>
+          <div class="face-foot"><span>left</span><span>hi-fi walnut</span><span>right</span></div>
+        </div>
+      </section>
     </div>
 
-    <div class="playlist-panel">
-      <div class="playlist-head">
-        <h3>The Playlist</h3>
-        <button id="playAll" class="brass-btn" type="button">▶ Play all</button>
+    <aside class="panel" aria-label="Now playing">
+      <div class="np"><span>Now playing</span><span id="npRight">the catalogue · 33⅓</span></div>
+      <div class="album">
+        <div class="art" id="cover"><img id="coverImg" alt="" hidden><span class="t" id="coverT">—</span></div>
+        <div class="meta">
+          <p class="artist" id="beatMeta">—</p>
+          <h2 id="beatTitle">—</h2>
+          <p class="cat" id="beatCat">—</p>
+        </div>
       </div>
-      <div id="playlist" aria-label="Beats playlist"></div>
-      <p id="playlistEmpty" class="playlist-empty" hidden>Nothing on the shelf yet — beats will appear here as they’re finished.</p>
-    </div>
-  </aside>
-</main>
+      <p class="liner" id="liner">Pick a beat and the needle will find the groove.</p>
+      <ol class="tracks" id="tracks"></ol>
+      <div class="now">
+        <p class="ttitle" id="ttitle">—</p>
+        <div class="prog" id="prog" role="slider" tabindex="0" aria-label="Track position" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-valuetext="0:00">
+          <div class="rail"></div><div class="fill" id="fillbar"></div><div class="head" id="phead"></div>
+        </div>
+        <div class="times"><span id="tEl">0:00</span><span id="tDur">0:00</span></div>
+      </div>
+      <div class="transport">
+        <button type="button" class="tbtn" id="bPrev" aria-label="Previous beat"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 2.5h1.8v11H3zM13.5 2.5v11L5.5 8z" fill="currentColor"/></svg></button>
+        <button type="button" class="tbtn big" id="bPlay" aria-label="Play"><svg viewBox="0 0 22 22" aria-hidden="true"><path id="icoPlay" d="M7 4.5v13L18 11z" fill="currentColor"/><g id="icoPause" style="display:none" fill="currentColor"><rect x="5.5" y="4.5" width="4" height="13" rx="1"/><rect x="12.5" y="4.5" width="4" height="13" rx="1"/></g></svg></button>
+        <button type="button" class="tbtn" id="bNext" aria-label="Next beat"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M11.2 2.5H13v11h-1.8zM2.5 2.5v11l8-5.5z" fill="currentColor"/></svg></button>
+      </div>
+      <div class="crate">
+        <h3 id="crateLab">Change the record</h3>
+        <div class="sleeves" id="sleeves" role="group" aria-labelledby="crateLab"></div>
+      </div>
+      <div class="lease">
+        <a class="lease-btn" id="leaseLink" href="/" target="_blank" rel="noopener">Lease this beat on the store →</a>
+      </div>
+      <p class="keys">Space plays or pauses · N and P skip · ← → seek · ↑ ↓ volume · M mutes.</p>
+    </aside>
+  </main>
+  <p class="fine">Every beat is the artist's own work. Drop the needle, then lease what you love.</p>
+</div>
 
-<audio id="audioEl" preload="auto"></audio>
-
+<audio id="audioEl" preload="auto" crossorigin="anonymous"></audio>
 <script src="/js/player.js"></script>
 </body>
 </html>

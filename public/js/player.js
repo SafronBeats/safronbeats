@@ -1,730 +1,517 @@
-/* Hi-Fi Walnut — private listening room player */
+/* Hi-Fi Walnut — Safron Beats listening room.
+ * Visual + interaction language adapted from the reference vinyl listening room
+ * (miaai-lab 057). Audio is REAL: each beat's preview MP3 plays through an
+ * <audio> element; a WebAudio analyser tap drives the VU meters. Each beat is
+ * one "record": the crate swaps records, the tonearm tracks the groove as the
+ * track progresses, the label shows beat metadata.
+ */
+(() => {
 'use strict';
-
-/* ---------- constants ---------- */
-const W = 880, H = 1180;
-const PLINTH = { x: 40, y: 30, w: 800, h: 730, r: 26 };
-const CX = 420, CY = 395;
-const PLATTER_R = 265, RECORD_R = 240, LABEL_R = 80, GROOVE_IN = 95;
-const PIVOT = { x: 750, y: 95 };
-const ARM_LEN = 340;
-const R_OUT = 232, R_IN = 100;
-const REST_POST = { x: 800, y: 430 };
-const RPM = 33.333;
-const GAP_S = 1.2;
-const AMP = { x: 40, y: 790, w: 800, h: 360 };
-const KNOB = { x: 690, y: 970, r: 52 };
-
-const PALETTES = [
-  ['#d9c8a4', '#2a2118'],
-  ['#c2b8a3', '#221d17'],
-  ['#c9a37e', '#2a1d13'],
-  ['#9fa6ad', '#1b2026'],
-  ['#a83240', '#16070a'],
-  ['#8f9f8a', '#1c241c'],
-];
-
-/* ---------- state ---------- */
-const BEATS = [];
-const loadedDur = {};
-let currentIndex = -1;
-let mode = 'single';
-let isPlaying = false;
-let spinning = false;
-let inGap = false;
-let gapElapsed = 0;
-let volume = 0.85;
-let recordAngle = 0;
-let lastFrame = 0;
-let pendingStart = -1;
-
-const arm = {
-  state: 'rest',
-  phase: 0,
-  phi: 0,
-  phiFrom: 0, phiTo: 0,
-  lift: 0,
-  r: R_OUT,
-};
-
-let audioCtx = null, srcNode = null, gainNode = null, splitter = null;
-let analyserL = null, analyserR = null;
-const vu = [0, 0];
-const audioEl = document.getElementById('audioEl');
-const deck = document.getElementById('deck');
-const ctx = deck.getContext('2d');
-const linerArt = document.getElementById('linerArt');
-
-/* ---------- utils ---------- */
+const $ = id => document.getElementById(id);
+const reduce = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 function hashStr(s) {
   let h = 2166136261;
   for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); }
   return h >>> 0;
 }
-function mulberry32(a) {
-  return function () {
-    a |= 0; a = (a + 0x6D2B79F5) | 0;
-    let t = Math.imul(a ^ (a >>> 15), 1 | a);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
+
+/* ================= catalogue ================= */
+const BEATS = [];            // { id, slug, title, bpm, key, mood, genre, cover, preview, duration }
+let beatIdx = 0;
+let playing = false, busy = false, runout = false;
+let vol = 0.7, muted = false;
+let motorOn = false, omega = 0, spin = 0;
+
+// tonearm geometry (proven reference math): stylus = pivot + 500·(cos θ, sin θ),
+// θ solved so the stylus sits r units from the spindle.
+const PX = 850, PY = 150, CX = 400, CY = 390, AL = 500;
+const REST = 90, R_OUT = 291, R_IN = 128;
+const KX = PX - CX, KY = PY - CY, KR = Math.hypot(KX, KY), KPHI = Math.atan2(-KY, KX);
+function angleForRadius(r) {
+  const k = (r * r - KR * KR - AL * AL) / (2 * AL);
+  return (Math.acos(clamp(k / KR, -1, 1)) - KPHI) * 180 / Math.PI;
 }
-function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
-function easeInOut(t) { return t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2; }
-function estDur(b) {
-  const d = b.duration;
-  if (typeof d === 'number' && d > 0) return d;
-  if (typeof d === 'string' && /^\d{1,2}:\d{2}$/.test(d)) {
-    const p = d.split(':'); return Number(p[0]) * 60 + Number(p[1]);
+function radiusAt(frac) { return R_OUT - (R_OUT - R_IN) * clamp(frac, 0, 1); }
+const arm = { angle: REST, lift: 0, follow: false };
+
+/* ================= DOM ================= */
+const audioEl = $('audioEl');
+const record = $('record'), strobe = $('strobe'), slot = $('slot'), specular = $('specular');
+const armRot = $('armRot'), armShadowRot = $('armShadowRot'), armShadowOff = $('armShadowOff'), cueLever = $('cueLever');
+const deckBtn = $('deckBtn'), recHit = $('recHit'), led33 = $('led33');
+const amp = $('amp'), ndL = $('ndL'), ndR = $('ndR'), pkL = $('pkL'), pkR = $('pkR');
+const knob = $('knob'), pointer = $('pointer'), muteBtn = $('mute');
+const tracksEl = $('tracks'), ttitle = $('ttitle'), fillbar = $('fillbar'), phead = $('phead'), prog = $('prog');
+const tEl = $('tEl'), tDur = $('tDur');
+const bPlay = $('bPlay'), bPrev = $('bPrev'), bNext = $('bNext');
+const sleevesEl = $('sleeves'), leaseLink = $('leaseLink');
+
+/* ================= felt backdrop ================= */
+const felt = $('felt');
+function paintFelt() {
+  const d = Math.min(2, window.devicePixelRatio || 1), w = window.innerWidth, h = window.innerHeight;
+  felt.width = Math.round(w * d); felt.height = Math.round(h * d);
+  const g = felt.getContext('2d'); g.setTransform(d, 0, 0, d, 0, 0);
+  g.fillStyle = '#1f3b2d'; g.fillRect(0, 0, w, h);
+  let seed = 1234567;
+  const r = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+  const n = Math.min(26000, Math.round(w * h / 38));
+  for (let k = 0; k < n; k++) {
+    const x = r() * w, y = r() * h, a = r() * Math.PI * 2, L = 2 + r() * 5;
+    g.strokeStyle = r() < 0.5 ? 'rgba(160,210,170,' + (0.02 + r() * 0.05).toFixed(3) + ')' : 'rgba(0,0,0,' + (0.04 + r() * 0.08).toFixed(3) + ')';
+    g.lineWidth = 0.6;
+    g.beginPath(); g.moveTo(x, y); g.lineTo(x + Math.cos(a) * L, y + Math.sin(a) * L); g.stroke();
   }
-  return 32;
+  const lamp = g.createRadialGradient(w * 0.22, -h * 0.05, 0, w * 0.22, -h * 0.05, Math.max(w, h) * 0.95);
+  lamp.addColorStop(0, 'rgba(255,214,150,0.16)'); lamp.addColorStop(0.5, 'rgba(255,214,150,0.04)'); lamp.addColorStop(1, 'rgba(255,214,150,0)');
+  g.fillStyle = lamp; g.fillRect(0, 0, w, h);
+  const vig = g.createRadialGradient(w / 2, h / 2, Math.min(w, h) * 0.3, w / 2, h / 2, Math.max(w, h) * 0.8);
+  vig.addColorStop(0, 'rgba(0,0,0,0)'); vig.addColorStop(1, 'rgba(5,12,8,0.55)');
+  g.fillStyle = vig; g.fillRect(0, 0, w, h);
 }
 
-/* ---------- data ---------- */
+/* ================= audio graph ================= */
+let actx = null, srcNode = null, master, musicBus, anL, anR, bufL, bufR;
+function ensureAudio() {
+  if (actx) { if (actx.state === 'suspended') actx.resume(); return true; }
+  const AC = window.AudioContext || window.webkitAudioContext;
+  if (!AC) return false;
+  try {
+    actx = new AC();
+    master = actx.createGain(); master.gain.value = 0;
+    musicBus = actx.createGain(); musicBus.gain.value = 0.9;
+    const warm = actx.createBiquadFilter(); warm.type = 'lowpass'; warm.frequency.value = 9000; warm.Q.value = 0.4;
+    srcNode = actx.createMediaElementSource(audioEl);
+    srcNode.connect(musicBus); musicBus.connect(warm); warm.connect(master);
+    master.connect(actx.destination);
+    const split = actx.createChannelSplitter(2); master.connect(split);
+    anL = actx.createAnalyser(); anR = actx.createAnalyser(); anL.fftSize = anR.fftSize = 2048;
+    split.connect(anL, 0); split.connect(anR, 1);
+    bufL = new Float32Array(anL.fftSize); bufR = new Float32Array(anR.fftSize);
+    applyVolume(true);
+    return true;
+  } catch (e) { actx = null; return false; }
+}
+function applyVolume(now) {
+  if (!actx) return;
+  const v = muted ? 0 : vol * vol * 1.05;
+  master.gain.setTargetAtTime(v, actx.currentTime, now ? 0.01 : 0.06);
+}
+function needleThump(big) {
+  if (!actx) return;
+  const t = actx.currentTime;
+  const o = actx.createOscillator(), g = actx.createGain();
+  o.type = 'sine';
+  o.frequency.setValueAtTime(big ? 90 : 110, t);
+  o.frequency.exponentialRampToValueAtTime(40, t + 0.18);
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.linearRampToValueAtTime(big ? 0.32 : 0.12, t + 0.006);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + 0.3);
+  o.connect(g); g.connect(master); o.start(t); o.stop(t + 0.35);
+}
+
+/* ================= arm geometry + tween ================= */
+let lastArmA = -999, lastLift = -1;
+function drawArm() {
+  if (Math.abs(arm.angle - lastArmA) < 0.01 && Math.abs(arm.lift - lastLift) < 0.002) return;
+  lastArmA = arm.angle; lastLift = arm.lift;
+  const a = arm.angle.toFixed(3);
+  armRot.setAttribute('transform', 'rotate(' + a + ' 850 150)');
+  armShadowRot.setAttribute('transform', 'rotate(' + a + ' 850 150)');
+  const s = 6 + arm.lift * 14;
+  armShadowOff.setAttribute('transform', 'translate(' + (s * 0.8).toFixed(2) + ' ' + (s * 1.1).toFixed(2) + ')');
+  armShadowOff.setAttribute('opacity', (0.5 - arm.lift * 0.18).toFixed(3));
+  cueLever.setAttribute('transform', 'rotate(' + (-arm.lift * 38).toFixed(1) + ' 0 4)');
+}
+let tween = null;
+function ease(u) { return u < 0.5 ? 4 * u * u * u : 1 - Math.pow(-2 * u + 2, 3) / 2; }
+function tweenArm(to, dur) {
+  return new Promise(res => {
+    if (reduce) dur = Math.min(dur, 0.12);
+    tween = { from: { angle: arm.angle, lift: arm.lift }, to: Object.assign({ angle: arm.angle, lift: arm.lift }, to), t: 0, dur: Math.max(0.01, dur), res };
+  });
+}
+function stepTween(dt) {
+  if (!tween) return;
+  tween.t += dt;
+  const u = Math.min(1, tween.t / tween.dur), e = ease(u);
+  arm.angle = tween.from.angle + (tween.to.angle - tween.from.angle) * e;
+  arm.lift = tween.from.lift + (tween.to.lift - tween.from.lift) * e;
+  if (u >= 1) { const r = tween.res; tween = null; r(); }
+}
+const wait = s => new Promise(r => setTimeout(r, s * 1000));
+
+/* ================= UI helpers ================= */
+function fmt(s) { s = Math.max(0, Math.floor(s || 0)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); }
+function beatDur(i) {
+  const b = BEATS[i];
+  if (!b) return 30;
+  if (typeof b.duration === 'number' && b.duration > 0) return b.duration;
+  return 30;
+}
+function coverHtml(b, cls) {
+  if (b.cover) return '<span class="art"><img src="' + b.cover + '" alt="" loading="lazy"></span>';
+  const g = 'gen-' + (hashStr(b.title) % 6);
+  return '<span class="art ' + g + '"><span class="t">' + escapeHtml(b.title) + '</span></span>';
+}
+function escapeHtml(s) {
+  return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+
+/* ================= catalogue load + render ================= */
 async function loadBeats() {
   try {
     const res = await fetch('/api/beats');
     const data = await res.json();
-    (data.beats || []).forEach((b) => {
-      if (b.published && b.kind === 'beat' && b.preview) BEATS.push(b);
-    });
+    (data.beats || []).forEach(b => { if (b.published !== false && b.kind === 'beat' && b.preview) BEATS.push(b); });
   } catch (e) { console.error('beats load failed', e); }
-  renderPlaylist();
+  renderSleeves();
+  renderTrackList();
   const q = new URLSearchParams(location.search).get('beat');
-  if (q) {
-    const i = BEATS.findIndex((b) => b.slug === q || b.id === q);
-    if (i >= 0) selectTrack(i);
-  }
+  const i = q ? BEATS.findIndex(b => b.slug === q || b.id === q) : 0;
+  selectBeat(i >= 0 ? i : 0);
+  applyBeat();
 }
 
-function renderPlaylist() {
-  const list = document.getElementById('playlist');
-  const empty = document.getElementById('playlistEmpty');
-  list.innerHTML = '';
-  if (!BEATS.length) { empty.hidden = false; return; }
-  BEATS.forEach((b, i) => {
-    const row = document.createElement('div');
-    row.className = 'track-row';
-    const num = document.createElement('span');
-    num.className = 'tr-num'; num.textContent = String(i + 1);
-    const title = document.createElement('span');
-    title.className = 'tr-title'; title.textContent = b.title;
-    const meta = document.createElement('span');
-    meta.className = 'tr-meta';
-    meta.textContent = [b.bpm ? b.bpm + ' BPM' : '', b.genre || ''].filter(Boolean).join(' · ');
-    const play = document.createElement('span');
-    play.className = 'tr-play'; play.textContent = '▶';
-    row.append(num, title, meta, play);
-    row.addEventListener('click', () => playTrack(i, false));
-    list.appendChild(row);
-  });
-}
-
-function markCurrent() {
-  document.querySelectorAll('.track-row').forEach((row, i) => {
-    row.classList.toggle('current', i === currentIndex);
-  });
-}
-
-/* ---------- liner card ---------- */
-function selectTrack(i) {
-  currentIndex = i;
-  markCurrent();
-  updateLiner(BEATS[i]);
-}
-
-function updateLiner(b) {
-  document.getElementById('linerTitle').textContent = b.title;
-  const meta = [b.bpm ? b.bpm + ' BPM' : null, b.key ? 'Key ' + b.key : null, b.mood || b.genre || null].filter(Boolean).join('  ·  ');
-  document.getElementById('linerMeta').textContent = meta || 'Underground hip hop instrumental';
-  drawLinerArt(b);
-}
-
-function drawLinerArt(b) {
-  const c = linerArt.getContext('2d');
-  const rnd = mulberry32(hashStr(b.title));
-  const pal = PALETTES[hashStr(b.title) % PALETTES.length];
-  const w = linerArt.width, h = linerArt.height;
-  const g = c.createLinearGradient(0, 0, 0, h);
-  g.addColorStop(0, pal[1]);
-  g.addColorStop(1, '#0d0a08');
-  c.fillStyle = g; c.fillRect(0, 0, w, h);
-  for (let i = 0; i < 4; i++) {
-    c.beginPath();
-    c.arc(w * (0.3 + rnd() * 0.4), h * (0.3 + rnd() * 0.4), 30 + rnd() * 90, 0, Math.PI * 2);
-    c.strokeStyle = pal[0];
-    c.globalAlpha = 0.14 + rnd() * 0.16;
-    c.lineWidth = 1.5 + rnd() * 4;
-    c.stroke();
-  }
-  c.globalAlpha = 0.85;
-  c.beginPath();
-  const amp = 16 + rnd() * 22, freq = 2 + rnd() * 3, ph = rnd() * 6;
-  for (let x = 0; x <= w; x += 3) {
-    const y = h * 0.55 + Math.sin((x / w) * Math.PI * freq + ph) * amp * Math.sin((x / w) * Math.PI);
-    if (x === 0) c.moveTo(x, y); else c.lineTo(x, y);
-  }
-  c.strokeStyle = pal[0]; c.lineWidth = 2; c.stroke();
-  c.globalAlpha = 0.9;
-  c.fillStyle = pal[0];
-  c.font = '600 13px Georgia, serif';
-  c.fillText('SAFRON BEATS', 14, h - 16);
-  c.globalAlpha = 0.5;
-  c.fillRect(w - 26, 14, 12, 2); c.fillRect(w - 16, 14, 2, 12);
-  c.globalAlpha = 1;
-}
-
-/* ---------- audio graph ---------- */
-function ensureAudio() {
-  if (audioCtx) return;
-  audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-  srcNode = audioCtx.createMediaElementSource(audioEl);
-  gainNode = audioCtx.createGain();
-  gainNode.gain.value = volume;
-  srcNode.connect(gainNode);
-  gainNode.connect(audioCtx.destination);
-  splitter = audioCtx.createChannelSplitter(2);
-  gainNode.connect(splitter);
-  const silent = audioCtx.createGain();
-  silent.gain.value = 0;
-  silent.connect(audioCtx.destination);
-  analyserL = audioCtx.createAnalyser(); analyserL.fftSize = 256;
-  analyserR = audioCtx.createAnalyser(); analyserR.fftSize = 256;
-  splitter.connect(analyserL, 0); analyserL.connect(silent);
-  splitter.connect(analyserR, 1); analyserR.connect(silent);
-}
-
-function needleThump() {
-  if (!audioCtx) return;
-  const t = audioCtx.currentTime;
-  const osc = audioCtx.createOscillator();
-  const og = audioCtx.createGain();
-  osc.frequency.value = 68;
-  og.gain.setValueAtTime(0.5, t);
-  og.gain.exponentialRampToValueAtTime(0.001, t + 0.14);
-  osc.connect(og); og.connect(gainNode);
-  osc.start(t); osc.stop(t + 0.16);
-  const len = Math.floor(audioCtx.sampleRate * 0.07);
-  const buf = audioCtx.createBuffer(1, len, audioCtx.sampleRate);
-  const d = buf.getChannelData(0);
-  for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / len);
-  const ns = audioCtx.createBufferSource(); ns.buffer = buf;
-  const lp = audioCtx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 420;
-  const ng = audioCtx.createGain(); ng.gain.value = 0.35;
-  ns.connect(lp); lp.connect(ng); ng.connect(gainNode);
-  ns.start(t);
-}
-
-/* ---------- playlist timeline ---------- */
-function durations() {
-  return BEATS.map((b, i) => loadedDur[i] || estDur(b));
-}
-function timelineTotal() {
-  const d = durations();
-  return d.reduce((a, b) => a + b, 0) + GAP_S * Math.max(0, d.length - 1);
-}
-function playlistPos() {
-  if (currentIndex < 0) return 0;
-  const d = durations();
-  let p = 0;
-  for (let i = 0; i < currentIndex; i++) p += d[i] + GAP_S;
-  return p + (audioEl.currentTime || 0) + (inGap ? gapElapsed : 0);
-}
-function radiusForProgress(p) {
-  const T = Math.max(1, timelineTotal());
-  return clamp(R_OUT - (p / T) * (R_OUT - R_IN), R_IN, R_OUT);
-}
-
-/* ---------- playback flow ---------- */
-function playTrack(i, sequence) {
-  const b = BEATS[i];
-  if (!b || !b.preview) return;
-  ensureAudio();
-  if (audioCtx.state === 'suspended') audioCtx.resume();
-  currentIndex = i;
-  markCurrent();
-  updateLiner(b);
-  const startR = (mode === 'all' && sequence) ? arm.r : R_OUT;
-  if (sequence && inGap) {
-    // needle stays in the groove through the silent band
-    inGap = false;
-    audioEl.src = b.preview;
-    audioEl.play().catch(() => {});
-    isPlaying = true; spinning = true;
-    arm.state = 'play';
+function renderSleeves() {
+  sleevesEl.innerHTML = '';
+  if (!BEATS.length) {
+    sleevesEl.innerHTML = '<p class="keys" style="margin:0">Nothing on the shelf yet — beats appear here as they\'re finished.</p>';
     return;
   }
-  arm.phiFrom = arm.phi;
-  arm.phiTo = armAngleForRadius(startR);
-  arm.state = 'lift'; arm.phase = 0;
-  arm.r = startR;
-  pendingStart = i;
+  BEATS.forEach((b, i) => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'sleeve';
+    btn.setAttribute('aria-pressed', String(i === beatIdx));
+    btn.innerHTML = coverHtml(b) + '<span>' + escapeHtml(b.title) + '</span>';
+    btn.addEventListener('click', () => changeBeat(i));
+    sleevesEl.appendChild(btn);
+  });
 }
 
-audioEl.addEventListener('loadedmetadata', () => {
-  if (currentIndex >= 0) loadedDur[currentIndex] = audioEl.duration;
-});
+function renderTrackList() {
+  tracksEl.innerHTML = '';
+  if (!BEATS.length) {
+    const li = document.createElement('li');
+    li.className = 'empty';
+    li.textContent = 'The shelf is empty.';
+    tracksEl.appendChild(li);
+    return;
+  }
+  BEATS.forEach((b, i) => {
+    const li = document.createElement('li');
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.setAttribute('aria-current', String(i === beatIdx));
+    btn.innerHTML = '<span class="num">' + romanize(i) + '</span><span class="ttl">' + escapeHtml(b.title) + '</span>'
+      + '<span class="meta">' + [b.bpm ? b.bpm + ' BPM' : '', b.genre || ''].filter(Boolean).join(' · ') + '</span>';
+    btn.addEventListener('click', () => gotoBeat(i));
+    li.appendChild(btn);
+    tracksEl.appendChild(li);
+  });
+}
+function romanize(i) { return ['i.', 'ii.', 'iii.', 'iv.', 'v.', 'vi.', 'vii.', 'viii.', 'ix.', 'x.', 'xi.', 'xii.'][i] || (i + 1) + '.'; }
 
-audioEl.addEventListener('ended', () => {
-  isPlaying = false;
-  if (mode === 'all' && currentIndex < BEATS.length - 1) {
-    inGap = true;
-    gapElapsed = 0;
-    setTimeout(() => {
-      if (mode === 'all' && inGap) playTrack(currentIndex + 1, true);
-    }, GAP_S * 1000);
+function applyBeat() {
+  const b = BEATS[beatIdx];
+  if (!b) return;
+  $('npRight').textContent = 'the catalogue · 33⅓';
+  $('beatMeta').textContent = (b.mood || b.genre || 'instrumental');
+  $('beatTitle').textContent = b.title;
+  $('beatCat').textContent = [b.bpm ? b.bpm + ' BPM' : null, b.key ? b.key : null, b.genre || null].filter(Boolean).join(' · ') || 'SAFRON BEATS';
+  $('liner').textContent = b.description || 'Lease this instrumental for your project — preview is the tagged MP3; the lease delivers clean WAV, stems and the archive.';
+  $('coverT').textContent = b.title;
+  const coverImg = $('coverImg');
+  if (b.cover) { coverImg.src = b.cover; coverImg.hidden = false; coverImg.alt = b.title + ' cover art'; }
+  else { coverImg.removeAttribute('src'); coverImg.hidden = true; }
+  $('cover').className = 'art' + (b.cover ? '' : ' gen-' + (hashStr(b.title) % 6));
+  // vinyl label
+  $('labTitle').textContent = b.title.length > 22 ? b.title.slice(0, 21) + '…' : b.title;
+  $('labMeta').textContent = (b.mood || b.genre || 'instrumental').slice(0, 30).toUpperCase();
+  $('labBpm').textContent = b.bpm ? b.bpm + ' BPM' : '';
+  $('labCat').textContent = 'SB · ' + b.slug.slice(0, 6).toUpperCase();
+  $('ttitle').textContent = b.title;
+  tDur.textContent = fmt(beatDur(beatIdx));
+  leaseLink.href = '/?beat=' + encodeURIComponent(b.slug) + '#beat-' + b.slug;
+  [...sleevesEl.querySelectorAll('.sleeve')].forEach((s, k) => s.setAttribute('aria-pressed', String(k === beatIdx)));
+  [...tracksEl.querySelectorAll('button')].forEach((btn, k) => btn.setAttribute('aria-current', String(k === beatIdx)));
+  updateProgress(true);
+}
+
+function selectBeat(i) {
+  beatIdx = clamp(i, 0, Math.max(0, BEATS.length - 1));
+  applyBeat();
+}
+
+/* ================= transport ================= */
+function setPlayUI(on) {
+  $('icoPlay').style.display = on ? 'none' : '';
+  $('icoPause').style.display = on ? '' : 'none';
+  bPlay.setAttribute('aria-label', on ? 'Pause' : 'Play');
+  recHit.setAttribute('aria-label', on ? 'Pause the record' : 'Play the record');
+  deckBtn.classList.toggle('on', motorOn);
+  amp.classList.toggle('on', on || motorOn);
+  led33.setAttribute('fill', motorOn ? '#ffb04a' : '#3a2508');
+}
+
+async function play() {
+  if (busy || playing || !BEATS.length) return;
+  const ok = ensureAudio();
+  busy = true; runout = false;
+  motorOn = true; setPlayUI(true);
+  const b = BEATS[beatIdx];
+  if (audioEl.src !== new URL(b.preview, location.href).href) {
+    audioEl.src = b.preview;
+  }
+  const frac = audioEl.duration ? (audioEl.currentTime || 0) / audioEl.duration : 0;
+  const target = angleForRadius(radiusAt(frac));
+  if (Math.abs(arm.angle - target) > 0.5 || arm.lift < 0.5) {
+    if (arm.lift < 0.95) await tweenArm({ lift: 1 }, 0.28);
+    await tweenArm({ angle: target }, Math.min(1.3, 0.5 + Math.abs(arm.angle - target) / 40));
+  }
+  await wait(reduce ? 0 : 0.15);
+  await tweenArm({ lift: 0 }, 0.42);
+  arm.follow = true;
+  if (ok && actx) { needleThump(true); }
+  try { await audioEl.play(); } catch (e) { /* autoplay policy: user gesture already given via click */ }
+  playing = true; busy = false;
+  setPlayUI(true);
+}
+
+async function pause() {
+  if (busy || !playing) return;
+  busy = true; playing = false; arm.follow = false;
+  audioEl.pause();
+  if (actx) needleThump(false);
+  motorOn = false; setPlayUI(false);
+  await tweenArm({ lift: 1 }, 0.3);
+  busy = false;
+}
+function toggle() { if (playing) pause(); else play(); }
+
+async function toRest() {
+  arm.follow = false;
+  if (Math.abs(arm.angle - REST) > 0.01) {
+    if (arm.lift < 0.95) await tweenArm({ lift: 1 }, 0.25);
+    await tweenArm({ angle: REST }, 0.95);
+  }
+  await tweenArm({ lift: 0 }, 0.25);
+}
+
+async function gotoBeat(i) {
+  i = (i + BEATS.length) % BEATS.length;
+  if (busy || !BEATS.length) return;
+  if (playing) {
+    busy = true; arm.follow = false;
+    audioEl.pause();
+    if (actx) needleThump(false);
+    await tweenArm({ lift: 1 }, 0.22);
+    beatIdx = i; applyBeat();
+    audioEl.src = BEATS[beatIdx].preview;
+    await tweenArm({ angle: angleForRadius(R_OUT) }, 0.7);
+    await tweenArm({ lift: 0 }, 0.35);
+    arm.follow = true;
+    if (actx) needleThump(true);
+    try { await audioEl.play(); } catch (e) {}
+    busy = false;
   } else {
-    // end of the side — lift off and return to rest
-    arm.phiFrom = arm.phi;
-    arm.phiTo = restAngle();
-    arm.state = 'return'; arm.phase = 0;
-    spinning = false;
+    beatIdx = i; applyBeat();
+    audioEl.src = BEATS[beatIdx].preview;
+    if (arm.lift > 0.5 && Math.abs(arm.angle - REST) > 0.01) { busy = true; await tweenArm({ angle: angleForRadius(R_OUT) }, 0.6); busy = false; }
+  }
+}
+
+function seekTo(frac) {
+  const d = beatDur(beatIdx);
+  const t = clamp(frac, 0, 1) * d;
+  audioEl.currentTime = Math.min(t, Math.max(0, (audioEl.duration || d) - 0.5));
+  runout = false;
+  if (playing && actx) needleThump(false);
+  updateProgress(true);
+}
+
+async function changeBeat(i) {
+  if (busy || i === beatIdx || !BEATS.length) return;
+  busy = true;
+  const was = playing;
+  playing = false;
+  audioEl.pause();
+  if (actx) needleThump(false);
+  await toRest();
+  motorOn = false; setPlayUI(false);
+  specular.classList.add('off');
+  const outK = reduce ? [{ opacity: 1 }, { opacity: 0 }]
+    : [{ transform: 'translate(0,0) scale(1) rotate(0deg)', opacity: 1 }, { transform: 'translate(0,-2%) scale(1.05) rotate(0deg)', opacity: 1, offset: 0.3 }, { transform: 'translate(118%,-8%) scale(1.06) rotate(35deg)', opacity: 0 }];
+  await animate(slot, outK, 850, 'cubic-bezier(.5,0,.8,.45)');
+  slot.style.opacity = '0';
+  beatIdx = i; applyBeat();
+  audioEl.src = BEATS[beatIdx].preview;
+  const inK = reduce ? [{ opacity: 0 }, { opacity: 1 }]
+    : [{ transform: 'translate(118%,-8%) scale(1.06) rotate(-35deg)', opacity: 0 }, { transform: 'translate(0,-2%) scale(1.05) rotate(0deg)', opacity: 1, offset: 0.72 }, { transform: 'translate(0,0) scale(1) rotate(0deg)', opacity: 1 }];
+  const p = animate(slot, inK, 1000, 'cubic-bezier(.2,.65,.3,1)');
+  slot.style.opacity = '';
+  await p;
+  specular.classList.remove('off');
+  busy = false;
+  if (was) play();
+}
+function animate(el, frames, ms, easing) {
+  return new Promise(res => {
+    if (!el.animate) { res(); return; }
+    try { const a = el.animate(frames, { duration: reduce ? 250 : ms, easing }); a.onfinish = () => res(); a.oncancel = () => res(); }
+    catch (e) { res(); }
+  });
+}
+
+/* ================= progress ================= */
+function updateProgress(force) {
+  const d = audioEl.duration || beatDur(beatIdx);
+  const u = clamp((audioEl.currentTime || 0) / d, 0, 1);
+  fillbar.style.transform = 'scaleX(' + u.toFixed(4) + ')';
+  phead.style.transform = 'translateX(' + (u * prog.clientWidth).toFixed(1) + 'px)';
+  tEl.textContent = fmt(audioEl.currentTime || 0);
+  prog.setAttribute('aria-valuenow', String(Math.round(u * 100)));
+  prog.setAttribute('aria-valuetext', fmt(audioEl.currentTime || 0) + ' of ' + fmt(d));
+}
+
+/* ================= volume knob ================= */
+function setVol(v) {
+  vol = clamp(v, 0, 1);
+  pointer.style.transform = 'rotate(' + (-135 + vol * 270).toFixed(1) + 'deg)';
+  knob.setAttribute('aria-valuenow', String(Math.round(vol * 100)));
+  knob.setAttribute('aria-valuetext', Math.round(vol * 100) + ' percent');
+  applyVolume();
+}
+let kd = null;
+knob.addEventListener('pointerdown', e => { kd = { y: e.clientY, x: e.clientX, v: vol }; try { knob.setPointerCapture(e.pointerId); } catch (_) {} knob.style.cursor = 'grabbing'; e.preventDefault(); });
+knob.addEventListener('pointermove', e => { if (!kd) return; setVol(kd.v + ((kd.y - e.clientY) + (e.clientX - kd.x)) / 220); });
+const kEnd = () => { kd = null; knob.style.cursor = ''; };
+knob.addEventListener('pointerup', kEnd); knob.addEventListener('pointercancel', kEnd);
+knob.addEventListener('wheel', e => { e.preventDefault(); setVol(vol - Math.sign(e.deltaY) * 0.04); }, { passive: false });
+knob.addEventListener('keydown', e => {
+  const m = { ArrowUp: 0.05, ArrowRight: 0.05, ArrowDown: -0.05, ArrowLeft: -0.05, PageUp: 0.2, PageDown: -0.2 };
+  if (e.key in m) { setVol(vol + m[e.key]); e.preventDefault(); e.stopPropagation(); }
+  else if (e.key === 'Home') { setVol(0); e.preventDefault(); } else if (e.key === 'End') { setVol(1); e.preventDefault(); }
+});
+function setMute(m) { muted = m; muteBtn.setAttribute('aria-pressed', String(m)); applyVolume(); }
+muteBtn.addEventListener('click', () => setMute(!muted));
+
+/* ================= wiring ================= */
+bPlay.addEventListener('click', toggle);
+recHit.addEventListener('click', toggle);
+deckBtn.addEventListener('click', toggle);
+bNext.addEventListener('click', () => gotoBeat(beatIdx + 1));
+bPrev.addEventListener('click', () => gotoBeat((audioEl.currentTime || 0) > 5 ? beatIdx : beatIdx - 1));
+let pd = false;
+const progAt = e => { const r = prog.getBoundingClientRect(); return (e.clientX - r.left) / Math.max(1, r.width); };
+prog.addEventListener('pointerdown', e => { if (busy) return; pd = true; try { prog.setPointerCapture(e.pointerId); } catch (_) {} seekPreview(progAt(e)); });
+prog.addEventListener('pointermove', e => { if (pd) seekPreview(progAt(e)); });
+prog.addEventListener('pointerup', e => { if (!pd) return; pd = false; seekTo(progAt(e)); });
+prog.addEventListener('pointercancel', () => { pd = false; });
+function seekPreview(u) {
+  u = clamp(u, 0, 1);
+  fillbar.style.transform = 'scaleX(' + u.toFixed(4) + ')';
+  phead.style.transform = 'translateX(' + (u * prog.clientWidth).toFixed(1) + 'px)';
+  tEl.textContent = fmt(u * beatDur(beatIdx));
+}
+prog.addEventListener('keydown', e => {
+  const d = beatDur(beatIdx);
+  if (e.key === 'ArrowRight') { seekTo(((audioEl.currentTime || 0) + 10) / d); e.preventDefault(); e.stopPropagation(); }
+  else if (e.key === 'ArrowLeft') { seekTo(((audioEl.currentTime || 0) - 10) / d); e.preventDefault(); e.stopPropagation(); }
+});
+document.addEventListener('keydown', e => {
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
+  const tag = (e.target && e.target.tagName) || '';
+  if (tag === 'INPUT') return;
+  switch (e.key) {
+    case ' ': if (tag === 'BUTTON') return; e.preventDefault(); toggle(); break;
+    case 'n': case 'N': gotoBeat(beatIdx + 1); break;
+    case 'p': case 'P': gotoBeat((audioEl.currentTime || 0) > 5 ? beatIdx : beatIdx - 1); break;
+    case 'ArrowRight': seekTo(((audioEl.currentTime || 0) + 10) / beatDur(beatIdx)); break;
+    case 'ArrowLeft': seekTo(((audioEl.currentTime || 0) - 10) / beatDur(beatIdx)); break;
+    case 'ArrowUp': e.preventDefault(); setVol(vol + 0.05); break;
+    case 'ArrowDown': e.preventDefault(); setVol(vol - 0.05); break;
+    case 'm': case 'M': setMute(!muted); break;
+    default: return;
   }
 });
 
-/* ---------- VU meters ---------- */
-const tdL = new Uint8Array(256), tdR = new Uint8Array(256);
-function rms(td) {
-  let s = 0;
-  for (let i = 0; i < td.length; i++) { const v = (td[i] - 128) / 128; s += v * v; }
-  return Math.sqrt(s / td.length);
-}
-function updateVU() {
-  if (analyserL && (isPlaying || inGap)) {
-    analyserL.getByteTimeDomainData(tdL);
-    analyserR.getByteTimeDomainData(tdR);
-    const tL = clamp(rms(tdL) * 3.4, 0, 1);
-    const tR = clamp(rms(tdR) * 3.4, 0, 1);
-    vu[0] += (tL - vu[0]) * (tL > vu[0] ? 0.4 : 0.07);
-    vu[1] += (tR - vu[1]) * (tR > vu[1] ? 0.4 : 0.07);
-  } else {
-    vu[0] *= 0.94; vu[1] *= 0.94;
-  }
-}
-
-/* ===========================================================================
- * Part 3 — arm geometry, scene rendering, animation loop, wiring
- * (completed by Poindexter, picking up from My Dude's chunk plan)
- * =========================================================================== */
-
-/* ---------- arm geometry ----------
- * The stylus must sit on the groove circle of radius r around the platter
- * center C while staying ARM_LEN away from the pivot P. Solve for the arm
- * angle: let d = P - C. |S - P| = ARM_LEN with S = C + r*u, |u| = 1 gives
- *   u·d = (r² + |d|² − ARM_LEN²) / (2r).
- * Pick the branch whose stylus is nearer the top of the platter.
- */
-const D_PX = PIVOT.x - CX, D_PY = PIVOT.y - CY;          // P - C
-const D_LEN = Math.hypot(D_PX, D_PY);                     // ≈ 446
-function stylusForRadius(r) {
-  const dot = (r * r + D_LEN * D_LEN - ARM_LEN * ARM_LEN) / (2 * r);
-  const cosT = clamp(dot / D_LEN, -1, 1);
-  const theta = Math.acos(cosT);                          // angle between u and d
-  const dAng = Math.atan2(D_PY, D_PX);
-  // two candidates: dAng ± theta; prefer the one pointing "up" (smaller y)
-  const a1 = dAng + theta, a2 = dAng - theta;
-  const s1 = { x: CX + r * Math.cos(a1), y: CY + r * Math.sin(a1) };
-  const s2 = { x: CX + r * Math.cos(a2), y: CY + r * Math.sin(a2) };
-  return s1.y <= s2.y ? s1 : s2;
-}
-function armAngleForRadius(r) {
-  const s = stylusForRadius(r);
-  return Math.atan2(s.y - PIVOT.y, s.x - PIVOT.x);
-}
-function restAngle() {
-  return Math.atan2(REST_POST.y - PIVOT.y, REST_POST.x - PIVOT.x);
-}
-function stylusAt(phi) {
-  return { x: PIVOT.x + ARM_LEN * Math.cos(phi), y: PIVOT.y + ARM_LEN * Math.sin(phi) };
-}
-
-/* ---------- scene rendering ---------- */
-function roundRect(c, x, y, w, h, r) {
-  c.beginPath();
-  c.moveTo(x + r, y);
-  c.arcTo(x + w, y, x + w, y + h, r);
-  c.arcTo(x + w, y + h, x, y + h, r);
-  c.arcTo(x, y + h, x, y, r);
-  c.arcTo(x, y, x + w, y, r);
-  c.closePath();
-}
-
-function drawPlinth() {
-  // deep green felt backdrop glow (page handles body color; add lamp warmth)
-  const lamp = ctx.createRadialGradient(CX, CY - 60, 60, CX, CY, 640);
-  lamp.addColorStop(0, 'rgba(255,196,120,0.10)');
-  lamp.addColorStop(1, 'rgba(0,0,0,0)');
-  ctx.fillStyle = lamp; ctx.fillRect(0, 0, W, H);
-
-  // walnut plinth
-  const wg = ctx.createLinearGradient(PLINTH.x, PLINTH.y, PLINTH.x + PLINTH.w, PLINTH.y + PLINTH.h);
-  wg.addColorStop(0, '#4a2e1c');
-  wg.addColorStop(0.5, '#3a2415');
-  wg.addColorStop(1, '#2b1a0e');
-  ctx.fillStyle = wg;
-  roundRect(ctx, PLINTH.x, PLINTH.y, PLINTH.w, PLINTH.h, PLINTH.r);
-  ctx.fill();
-  // wood grain streaks
-  ctx.save();
-  roundRect(ctx, PLINTH.x, PLINTH.y, PLINTH.w, PLINTH.h, PLINTH.r);
-  ctx.clip();
-  const rnd = mulberry32(9187);
-  ctx.globalAlpha = 0.10;
-  for (let i = 0; i < 46; i++) {
-    const y = PLINTH.y + rnd() * PLINTH.h;
-    ctx.strokeStyle = rnd() > 0.5 ? '#1d1209' : '#5c3a24';
-    ctx.lineWidth = 0.6 + rnd() * 1.6;
-    ctx.beginPath();
-    ctx.moveTo(PLINTH.x, y);
-    ctx.bezierCurveTo(PLINTH.x + 200, y + (rnd() - 0.5) * 10, PLINTH.x + 500, y + (rnd() - 0.5) * 14, PLINTH.x + PLINTH.w, y + (rnd() - 0.5) * 8);
-    ctx.stroke();
-  }
-  ctx.restore();
-  ctx.globalAlpha = 1;
-  // brass edge
-  ctx.strokeStyle = 'rgba(214,178,116,0.35)';
-  ctx.lineWidth = 2;
-  roundRect(ctx, PLINTH.x, PLINTH.y, PLINTH.w, PLINTH.h, PLINTH.r);
-  ctx.stroke();
-}
-
-function drawPlatterAndRecord() {
-  // platter
-  ctx.beginPath();
-  ctx.arc(CX, CY, PLATTER_R, 0, Math.PI * 2);
-  const pg = ctx.createRadialGradient(CX, CY, 40, CX, CY, PLATTER_R);
-  pg.addColorStop(0, '#2e2e34');
-  pg.addColorStop(1, '#18181c');
-  ctx.fillStyle = pg; ctx.fill();
-  ctx.strokeStyle = 'rgba(0,0,0,0.6)'; ctx.lineWidth = 3; ctx.stroke();
-
-  // vinyl record (rotates)
-  ctx.save();
-  ctx.translate(CX, CY);
-  ctx.rotate(recordAngle);
-  ctx.beginPath();
-  ctx.arc(0, 0, RECORD_R, 0, Math.PI * 2);
-  const vg = ctx.createRadialGradient(0, 0, LABEL_R, 0, 0, RECORD_R);
-  vg.addColorStop(0, '#101014');
-  vg.addColorStop(0.75, '#0c0c10');
-  vg.addColorStop(1, '#08080b');
-  ctx.fillStyle = vg; ctx.fill();
-  // sheen wedge (rotates with the record)
-  ctx.beginPath();
-  ctx.moveTo(0, 0);
-  ctx.arc(0, 0, RECORD_R, -0.9, -0.4);
-  ctx.closePath();
-  ctx.fillStyle = 'rgba(255,255,255,0.045)';
-  ctx.fill();
-  // grooves
-  ctx.strokeStyle = 'rgba(255,255,255,0.05)';
-  for (let r = GROOVE_IN; r <= RECORD_R - 12; r += 7) {
-    ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI * 2);
-    ctx.lineWidth = 0.7; ctx.stroke();
-  }
-  // lead-in / lead-out bands
-  ctx.strokeStyle = 'rgba(255,255,255,0.10)';
-  ctx.beginPath(); ctx.arc(0, 0, R_OUT + 4, 0, Math.PI * 2); ctx.lineWidth = 1.4; ctx.stroke();
-  ctx.beginPath(); ctx.arc(0, 0, R_IN - 4, 0, Math.PI * 2); ctx.stroke();
-  // label
-  ctx.beginPath(); ctx.arc(0, 0, LABEL_R, 0, Math.PI * 2);
-  const cur = BEATS[currentIndex];
-  const pal = cur ? PALETTES[hashStr(cur.title) % PALETTES.length] : ['#d9c8a4', '#2a2118'];
-  const lg = ctx.createRadialGradient(-14, -14, 8, 0, 0, LABEL_R);
-  lg.addColorStop(0, pal[0]);
-  lg.addColorStop(1, pal[1]);
-  ctx.fillStyle = lg; ctx.fill();
-  ctx.strokeStyle = 'rgba(0,0,0,0.45)'; ctx.lineWidth = 2; ctx.stroke();
-  ctx.fillStyle = pal[1];
-  ctx.font = '700 15px Georgia, serif';
-  ctx.textAlign = 'center';
-  ctx.fillText(cur ? cur.title.slice(0, 14) : 'SAFRON', 0, -6);
-  ctx.font = '10px Courier New, monospace';
-  ctx.fillText(cur ? (cur.bpm ? cur.bpm + ' BPM' : '') : '33⅓ RPM', 0, 14);
-  ctx.fillText('SB · 33⅓', 0, 30);
-  ctx.textAlign = 'start';
-  // spindle hole
-  ctx.beginPath(); ctx.arc(0, 0, 5, 0, Math.PI * 2);
-  ctx.fillStyle = '#0a0a0c'; ctx.fill();
-  ctx.restore();
-}
-
-function drawTonearm() {
-  const phi = arm.phi;
-  const lift = arm.lift;
-  const tip = stylusAt(phi);
-  // shadow
-  ctx.save();
-  ctx.globalAlpha = 0.28;
-  ctx.strokeStyle = '#000';
-  ctx.lineWidth = 9;
-  ctx.lineCap = 'round';
-  ctx.beginPath();
-  ctx.moveTo(PIVOT.x + 6, PIVOT.y + 10 + lift * 4);
-  ctx.lineTo(tip.x + 6, tip.y + 10 + lift * 4);
-  ctx.stroke();
-  ctx.restore();
-
-  // arm tube
-  const ag = ctx.createLinearGradient(PIVOT.x, PIVOT.y, tip.x, tip.y);
-  ag.addColorStop(0, '#cfc6b8');
-  ag.addColorStop(1, '#9d9488');
-  ctx.strokeStyle = ag;
-  ctx.lineWidth = 9;
-  ctx.lineCap = 'round';
-  ctx.beginPath();
-  ctx.moveTo(PIVOT.x, PIVOT.y - lift * 5);
-  ctx.lineTo(tip.x, tip.y - lift * 5);
-  ctx.stroke();
-  // headshell
-  ctx.save();
-  ctx.translate(tip.x, tip.y - lift * 5);
-  ctx.rotate(phi);
-  ctx.fillStyle = '#b7ad9e';
-  roundRect(ctx, -8, -9, 26, 18, 4);
-  ctx.fill();
-  ctx.fillStyle = '#2c2620';
-  ctx.fillRect(14, -2, 8, 4);   // stylus housing
-  ctx.restore();
-  // counterweight at pivot
-  ctx.beginPath();
-  ctx.arc(PIVOT.x, PIVOT.y - lift * 5, 13, 0, Math.PI * 2);
-  const cg = ctx.createRadialGradient(PIVOT.x - 4, PIVOT.y - lift * 5 - 4, 2, PIVOT.x, PIVOT.y - lift * 5, 13);
-  cg.addColorStop(0, '#d8d0c2');
-  cg.addColorStop(1, '#6d6459');
-  ctx.fillStyle = cg; ctx.fill();
-  // pivot base
-  ctx.beginPath();
-  ctx.arc(PIVOT.x, PIVOT.y, 9, 0, Math.PI * 2);
-  ctx.fillStyle = '#26201a'; ctx.fill();
-}
-
-function drawRestPost() {
-  ctx.beginPath();
-  ctx.arc(REST_POST.x, REST_POST.y, 8, 0, Math.PI * 2);
-  ctx.fillStyle = '#3b3128'; ctx.fill();
-  ctx.strokeStyle = 'rgba(214,178,116,0.4)'; ctx.lineWidth = 1.5; ctx.stroke();
-}
-
-function drawAmp() {
-  // walnut amp chassis
-  const ag = ctx.createLinearGradient(AMP.x, AMP.y, AMP.x, AMP.y + AMP.h);
-  ag.addColorStop(0, '#43291a');
-  ag.addColorStop(1, '#2a1a0f');
-  ctx.fillStyle = ag;
-  roundRect(ctx, AMP.x, AMP.y, AMP.w, AMP.h, 18);
-  ctx.fill();
-  ctx.strokeStyle = 'rgba(214,178,116,0.3)'; ctx.lineWidth = 2;
-  roundRect(ctx, AMP.x, AMP.y, AMP.w, AMP.h, 18);
-  ctx.stroke();
-
-  // cream VU meter window
-  const mx = AMP.x + 40, my = AMP.y + 44, mw = 400, mh = 190;
-  ctx.fillStyle = '#e8dfc8';
-  roundRect(ctx, mx, my, mw, mh, 10);
-  ctx.fill();
-  ctx.strokeStyle = 'rgba(0,0,0,0.5)'; ctx.lineWidth = 2; ctx.stroke();
-  // meter scale
-  ctx.strokeStyle = '#6a5d43';
-  ctx.lineWidth = 1.4;
-  ctx.beginPath(); ctx.moveTo(mx + 30, my + 150); ctx.quadraticCurveTo(mx + mw / 2, my + 34, mx + mw - 30, my + 150); ctx.stroke();
-  // ticks
-  for (let i = 0; i <= 10; i++) {
-    const t = i / 10;
-    const x = mx + 30 + (mw - 60) * t;
-    const y = my + 150 - Math.sin(t * Math.PI) * 116;
-    ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + (i % 5 === 0 ? 0 : 0), y + (i % 5 === 0 ? 0 : 0));
-    ctx.stroke();
-  }
-  // needle arcs for L/R (two needles, cream meter reads stereo)
-  const drawNeedle = (level, color) => {
-    const ang = (-0.62 + clamp(level, 0, 1) * 1.24);
-    ctx.save();
-    ctx.translate(mx + mw / 2, my + 168);
-    ctx.rotate(ang);
-    ctx.strokeStyle = color;
-    ctx.lineWidth = 2.2;
-    ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(0, -128); ctx.stroke();
-    ctx.restore();
-  };
-  drawNeedle(vu[0], '#7a2c33');
-  drawNeedle(vu[1], '#31465a');
-  ctx.fillStyle = '#4c4234';
-  ctx.font = '600 12px Georgia, serif';
-  ctx.fillText('VU', mx + mw / 2 - 12, my + 26);
-  ctx.font = '10px Courier New, monospace';
-  ctx.fillText('L', mx + 34, my + 168);
-  ctx.fillText('R', mx + mw - 40, my + 168);
-
-  // brand plate
-  ctx.fillStyle = 'rgba(232,213,196,0.8)';
-  ctx.font = '700 13px Georgia, serif';
-  ctx.fillText('WALTON · SB-33', AMP.x + 34, AMP.y + AMP.h - 26);
-
-  // volume knob
-  ctx.beginPath();
-  ctx.arc(KNOB.x, KNOB.y, KNOB.r, 0, Math.PI * 2);
-  const kg = ctx.createRadialGradient(KNOB.x - 14, KNOB.y - 14, 6, KNOB.x, KNOB.y, KNOB.r);
-  kg.addColorStop(0, '#211712');
-  kg.addColorStop(1, '#0d0a08');
-  ctx.fillStyle = kg; ctx.fill();
-  ctx.strokeStyle = 'rgba(214,178,116,0.5)'; ctx.lineWidth = 2; ctx.stroke();
-  // knob pointer
-  const kAng = (-2.35 + volume * 2.85);
-  ctx.strokeStyle = '#e8d5c4';
-  ctx.lineWidth = 3;
-  ctx.beginPath();
-  ctx.moveTo(KNOB.x, KNOB.y);
-  ctx.lineTo(KNOB.x + Math.cos(kAng) * (KNOB.r - 10), KNOB.y + Math.sin(kAng) * (KNOB.r - 10));
-  ctx.stroke();
-  // knob label
-  ctx.fillStyle = 'rgba(232,213,196,0.65)';
-  ctx.font = '10px Courier New, monospace';
-  ctx.fillText('VOLUME', KNOB.x - 34, KNOB.y + KNOB.r + 20);
-}
-
-function drawDeck() {
-  ctx.clearRect(0, 0, W, H);
-  drawPlinth();
-  drawPlatterAndRecord();
-  drawRestPost();
-  drawTonearm();
-  drawAmp();
-}
-
-/* ---------- animation loop ---------- */
-const LIFT_T = 0.9;    // seconds for lift/return transition
-const SWING_T = 1.4;   // seconds for swing to groove
-
-function tick(ts) {
-  const dt = Math.min(0.05, (ts - lastFrame) / 1000 || 0.016);
-  lastFrame = ts;
-
-  // record spin
-  if (spinning || isPlaying) {
-    recordAngle += (RPM / 60) * 2 * Math.PI * dt;
-  }
-
-  // arm state machine
-  if (arm.state === 'lift') {
-    arm.phase += dt / LIFT_T;
-    arm.lift = Math.min(1, easeInOut(Math.min(1, arm.phase)));
-    if (arm.phase >= 1) {
-      // swing to target while lifted
-      arm.state = 'swing';
-      arm.phase = 0;
-      arm.phiFrom = arm.phi;
-    }
-  } else if (arm.state === 'swing') {
-    arm.phase += dt / SWING_T;
-    const t = easeInOut(Math.min(1, arm.phase));
-    arm.phi = arm.phiFrom + (arm.phiTo - arm.phiFrom) * t;
-    if (arm.phase >= 1) {
-      arm.state = 'drop';
-      arm.phase = 0;
-    }
-  } else if (arm.state === 'drop') {
-    arm.phase += dt / LIFT_T;
-    arm.lift = Math.max(0, 1 - easeInOut(Math.min(1, arm.phase)));
-    if (arm.phase >= 1) {
-      arm.lift = 0;
-      arm.state = 'play';
-      needleThump();
-      // resolve pendingStart: actually start playback
-      if (pendingStart >= 0) {
-        const b = BEATS[pendingStart];
-        if (b && b.preview) {
-          audioEl.src = b.preview;
-          audioEl.play().catch(() => {});
-          isPlaying = true;
-          spinning = true;
-        }
-        pendingStart = -1;
-      }
-    }
-  } else if (arm.state === 'return') {
-    arm.phase += dt / LIFT_T;
-    arm.lift = Math.min(1, easeInOut(Math.min(1, arm.phase)));
-    if (arm.phase >= 1) {
-      arm.state = 'swingback';
-      arm.phase = 0;
-      arm.phiFrom = arm.phi;
-    }
-  } else if (arm.state === 'swingback') {
-    arm.phase += dt / SWING_T;
-    const t = easeInOut(Math.min(1, arm.phase));
-    arm.phi = arm.phiFrom + (arm.phiTo - arm.phiFrom) * t;
-    if (arm.phase >= 1) {
-      arm.state = 'setdown';
-      arm.phase = 0;
-    }
-  } else if (arm.state === 'setdown') {
-    arm.phase += dt / LIFT_T;
-    arm.lift = Math.max(0, 1 - easeInOut(Math.min(1, arm.phase)));
-    if (arm.phase >= 1) {
-      arm.lift = 0;
-      arm.state = 'rest';
-      arm.r = R_OUT;
-    }
-  } else if (arm.state === 'play') {
-    // groove tracking: needle walks inward with playlist progress
-    const target = radiusForProgress(playlistPos());
-    arm.r += (target - arm.r) * Math.min(1, dt * 2);
-    const wantPhi = armAngleForRadius(arm.r);
-    arm.phi += (wantPhi - arm.phi) * Math.min(1, dt * 4);
-  }
-
-  // live needle wobble while playing (subtle groove vibration)
-  if (arm.state === 'play' && isPlaying) {
-    arm.lift = Math.max(0, 0.015 * Math.sin(ts / 90));
-  }
-
-  updateVU();
-  drawDeck();
-  requestAnimationFrame(tick);
-}
-
-/* ---------- wiring ---------- */
-document.getElementById('playAll').addEventListener('click', () => {
-  mode = 'all';
-  if (BEATS.length) {
-    if (currentIndex < 0) playTrack(0, false);
-    else if (!isPlaying) playTrack(currentIndex, false);
-  }
+audioEl.addEventListener('ended', async () => {
+  playing = false; arm.follow = false;
+  motorOn = false; setPlayUI(false);
+  await toRest();
 });
 
-// knob drag: vertical drag adjusts volume
-let knobDrag = false;
-deck.addEventListener('pointerdown', (e) => {
-  const rect = deck.getBoundingClientRect();
-  const x = (e.clientX - rect.left) * (W / rect.width);
-  const y = (e.clientY - rect.top) * (H / rect.height);
-  if (Math.hypot(x - KNOB.x, y - KNOB.y) <= KNOB.r + 8) {
-    knobDrag = true;
-    deck.setPointerCapture(e.pointerId);
+/* ================= frame loop ================= */
+const VU = { l: { a: -50, v: 0, pk: 0 }, r: { a: -50, v: 0, pk: 0 } };
+function rmsOf(buf) { let s = 0; for (let i = 0; i < buf.length; i += 2) s += buf[i] * buf[i]; return Math.sqrt(s / (buf.length / 2)); }
+function vuAngle(rms) {
+  if (rms < 1e-5) return -50;
+  const vu = 20 * Math.log10(rms) + 17;
+  const pct = Math.pow(10, vu / 20);
+  return -50 + Math.min(1.04, pct / 1.413) * 100;
+}
+function stepNeedle(n, target, dt) {
+  const acc = 190 * (target - n.a) - 23 * n.v;
+  n.v += acc * dt; n.a += n.v * dt;
+  if (n.a < -52) { n.a = -52; n.v = 0; }
+  if (n.a > 53) { n.a = 53; n.v = -n.v * 0.3; }
+}
+let lastL = 999, lastR = 999;
+function drawMeters(dt) {
+  let tl = -50, tr = -50;
+  if (actx && playing) {
+    anL.getFloatTimeDomainData(bufL); anR.getFloatTimeDomainData(bufR);
+    tl = vuAngle(rmsOf(bufL)); tr = vuAngle(rmsOf(bufR));
   }
-});
-deck.addEventListener('pointermove', (e) => {
-  if (!knobDrag) return;
-  const rect = deck.getBoundingClientRect();
-  const y = (e.clientY - rect.top) * (H / rect.height);
-  const dY = (e.movementY || 0) * (H / rect.height);
-  volume = clamp(volume - dY * 0.004, 0, 1);
-  if (gainNode) gainNode.gain.value = volume;
-});
-deck.addEventListener('pointerup', () => { knobDrag = false; });
+  stepNeedle(VU.l, tl, dt); stepNeedle(VU.r, tr, dt);
+  if (Math.abs(VU.l.a - lastL) > 0.05) { lastL = VU.l.a; ndL.setAttribute('transform', 'rotate(' + VU.l.a.toFixed(2) + ' 100 128)'); }
+  if (Math.abs(VU.r.a - lastR) > 0.05) { lastR = VU.r.a; ndR.setAttribute('transform', 'rotate(' + VU.r.a.toFixed(2) + ' 100 128)'); }
+  VU.l.pk = VU.l.a > 30 ? 1 : Math.max(0, VU.l.pk - dt * 3);
+  VU.r.pk = VU.r.a > 30 ? 1 : Math.max(0, VU.r.pk - dt * 3);
+  pkL.setAttribute('fill', VU.l.pk > 0.05 ? 'rgb(' + Math.round(74 + 181 * VU.l.pk) + ',40,30)' : '#4a1410');
+  pkR.setAttribute('fill', VU.r.pk > 0.05 ? 'rgb(' + Math.round(74 + 181 * VU.r.pk) + ',40,30)' : '#4a1410');
+}
 
-// keyboard: space toggles play/pause of current track
-window.addEventListener('keydown', (e) => {
-  if (e.code === 'Space' && currentIndex >= 0) {
-    e.preventDefault();
-    if (isPlaying) { audioEl.pause(); isPlaying = false; spinning = false; }
-    else if (audioEl.src) { audioEl.play().catch(() => {}); isPlaying = true; spinning = true; }
+let last = performance.now(), raf = 0;
+function frame(now) {
+  raf = requestAnimationFrame(frame);
+  let dt = (now - last) / 1000; last = now;
+  if (!(dt > 0)) dt = 0; if (dt > 0.1) dt = 0.1;
+
+  // motor: 33⅓ rpm = 200°/s with platter inertia
+  const target = motorOn ? 200 : 0;
+  omega += (target - omega) * Math.min(1, dt * (motorOn ? 1.9 : 0.9));
+  if (!motorOn && omega < 0.4) omega = 0;
+  spin = (spin + omega * dt) % 360;
+  const tr = 'rotate(' + spin.toFixed(2) + 'deg)';
+  record.style.transform = tr; strobe.style.transform = tr;
+
+  if (playing) {
+    updateProgress(false);
+    // groove tracking: needle follows playback position outward→inward
+    if (arm.follow && !tween && audioEl.duration) {
+      const ta = angleForRadius(radiusAt((audioEl.currentTime || 0) / audioEl.duration));
+      arm.angle += (ta - arm.angle) * Math.min(1, dt * 5);
+    }
   }
+  stepTween(dt);
+  drawArm();
+  drawMeters(dt);
+  if (!pd) updateProgress(false);
+}
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) { cancelAnimationFrame(raf); raf = 0; }
+  else if (!raf) { last = performance.now(); raf = requestAnimationFrame(frame); }
 });
 
-/* ---------- init ---------- */
-arm.phi = restAngle();
-arm.state = 'rest';
+window.addEventListener('resize', () => { paintFelt(); updateProgress(true); });
+paintFelt();
+setVol(vol);
+setPlayUI(false);
+drawArm();
 loadBeats();
-requestAnimationFrame((ts) => { lastFrame = ts; tick(ts); });
+raf = requestAnimationFrame(frame);
+})();
