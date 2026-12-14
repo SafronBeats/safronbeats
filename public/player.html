@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hi-Fi Walnut — SAFRON BEATS listening room</title>
+<meta name="description" content="A private listening room for SAFRON BEATS instrumentals. Hi-fi walnut turntable, warm lamp light, cream VU meters — press play and drop the needle.">
+<meta name="theme-color" content="#1f3b2d">
+<link rel="stylesheet" href="/css/app.css">
+<link rel="stylesheet" href="/css/player.css">
+<link rel="icon" href="/assets/favicon.svg" type="image/svg">
+</head>
+<body class="hiwi-body">
+
+<header class="hiwi-top">
+  <a href="/" class="hiwi-back" aria-label="Back to the store">← SAFRON BEATS</a>
+  <div class="hiwi-titlewrap">
+    <h1 class="hiwi-title">Hi-Fi Walnut</h1>
+    <p class="hiwi-sub">a private listening room</p>
+  </div>
+</header>
+
+<main class="room">
+  <section class="deck" aria-label="Turntable">
+    <canvas id="deck" width="880" height="1180" aria-label="Walnut turntable and amplifier. Click a playlist track to drop the needle."></canvas>
+  </section>
+
+  <aside class="side">
+    <div class="liner-card" id="linerCard">
+      <canvas id="linerArt" width="280" height="280" aria-label="Generative cover art for the selected beat"></canvas>
+      <h2 id="linerTitle">The turntable is warm.</h2>
+      <p id="linerMeta" class="liner-meta">Pick a beat from the playlist and the needle will find the groove.</p>
+      <div class="liner-actions">
+        <a class="liner-btn" id="linerLease" href="/">Lease on the store →</a>
+        <a class="liner-btn ghost" href="/#contact">Request a beat</a>
+      </div>
+    </div>
+
+    <div class="playlist-panel">
+      <div class="playlist-head">
+        <h3>The Playlist</h3>
+        <button id="playAll" class="brass-btn" type="button">▶ Play all</button>
+      </div>
+      <div id="playlist" aria-label="Beats playlist"></div>
+      <p id="playlistEmpty" class="playlist-empty" hidden>Nothing on the shelf yet — beats will appear here as they’re finished.</p>
+    </div>
+  </aside>
+</main>
+
+<audio id="audioEl" preload="auto"></audio>
+
+<script src="/js/player.js"></script>
+</body>
+</html>
