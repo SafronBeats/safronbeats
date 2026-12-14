@@ -1,7 +1,5 @@
 /* Hi-Fi Walnut — Safron Beats listening room (adapted from the reference vinyl room) */
 :root{
-  --felt:#1f3b2d;
-  --felt-deep:#142a1f;
   --walnut:#5c3d2e;
   --walnut-dk:#3b2619;
   --walnut-lt:#7b533d;
@@ -15,7 +13,7 @@
   --display:"Didot","Bodoni 72","Baskerville","Libre Baskerville","Palatino Linotype","P052",Georgia,serif;
 }
 *{box-sizing:border-box;margin:0;padding:0}
-html,body{background:var(--felt);color:var(--cream)}
+html,body{background:#0b0a09;color:var(--cream)}
 body{font-family:var(--serif);min-height:100vh;overflow-x:hidden;-webkit-font-smoothing:antialiased}
 #felt{position:fixed;inset:0;width:100%;height:100%;z-index:0;display:block}
 .room{position:relative;z-index:1;max-width:1320px;margin:0 auto;padding:20px clamp(16px,3.4vw,48px) 30px}

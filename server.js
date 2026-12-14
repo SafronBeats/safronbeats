@@ -821,7 +821,11 @@ app.get('/licensing', (req, res) => res.sendFile(path.join(PUBLIC_DIR, 'licensin
 app.get('/kits', (req, res) => res.sendFile(path.join(PUBLIC_DIR, 'kits.html')));
 app.get('/plugins', (req, res) => res.sendFile(path.join(PUBLIC_DIR, 'plugins.html')));
 app.get('/about', (req, res) => res.sendFile(path.join(PUBLIC_DIR, 'about.html')));
-app.get('/player', (req, res) => res.sendFile(path.join(PUBLIC_DIR, 'player.html')));
+app.get('/player', (req, res) => {
+  // The room lives embedded on the homepage now; standalone visits go back to the store.
+  if (req.query.embed === '1') return res.sendFile(path.join(PUBLIC_DIR, 'player-embed.html'));
+  return res.redirect(301, '/');
+});
 
 /* errors */
 app.use((err, req, res, next) => {

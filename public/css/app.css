@@ -789,7 +789,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .listen-head .eyebrow { color: var(--accent); }
 .listen-band iframe {
   box-shadow: 0 30px 60px rgba(0, 0, 0, 0.55);
-  background: #1f3b2d;
+  background: var(--bg-2);
 }
 @media (max-width: 700px) {
   .listen-band { padding: 40px 0 4px; }

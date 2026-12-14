@@ -47,30 +47,6 @@ const tEl = $('tEl'), tDur = $('tDur');
 const bPlay = $('bPlay'), bPrev = $('bPrev'), bNext = $('bNext');
 const sleevesEl = $('sleeves'), leaseLink = $('leaseLink');
 
-/* ================= felt backdrop ================= */
-const felt = $('felt');
-function paintFelt() {
-  const d = Math.min(2, window.devicePixelRatio || 1), w = window.innerWidth, h = window.innerHeight;
-  felt.width = Math.round(w * d); felt.height = Math.round(h * d);
-  const g = felt.getContext('2d'); g.setTransform(d, 0, 0, d, 0, 0);
-  g.fillStyle = '#1f3b2d'; g.fillRect(0, 0, w, h);
-  let seed = 1234567;
-  const r = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
-  const n = Math.min(26000, Math.round(w * h / 38));
-  for (let k = 0; k < n; k++) {
-    const x = r() * w, y = r() * h, a = r() * Math.PI * 2, L = 2 + r() * 5;
-    g.strokeStyle = r() < 0.5 ? 'rgba(160,210,170,' + (0.02 + r() * 0.05).toFixed(3) + ')' : 'rgba(0,0,0,' + (0.04 + r() * 0.08).toFixed(3) + ')';
-    g.lineWidth = 0.6;
-    g.beginPath(); g.moveTo(x, y); g.lineTo(x + Math.cos(a) * L, y + Math.sin(a) * L); g.stroke();
-  }
-  const lamp = g.createRadialGradient(w * 0.22, -h * 0.05, 0, w * 0.22, -h * 0.05, Math.max(w, h) * 0.95);
-  lamp.addColorStop(0, 'rgba(255,214,150,0.16)'); lamp.addColorStop(0.5, 'rgba(255,214,150,0.04)'); lamp.addColorStop(1, 'rgba(255,214,150,0)');
-  g.fillStyle = lamp; g.fillRect(0, 0, w, h);
-  const vig = g.createRadialGradient(w / 2, h / 2, Math.min(w, h) * 0.3, w / 2, h / 2, Math.max(w, h) * 0.8);
-  vig.addColorStop(0, 'rgba(0,0,0,0)'); vig.addColorStop(1, 'rgba(5,12,8,0.55)');
-  g.fillStyle = vig; g.fillRect(0, 0, w, h);
-}
-
 /* ================= audio graph ================= */
 let actx = null, srcNode = null, master, musicBus, anL, anR, bufL, bufR;
 function ensureAudio() {
@@ -522,8 +498,7 @@ document.addEventListener('visibilitychange', () => {
   else if (!raf) { last = performance.now(); raf = requestAnimationFrame(frame); }
 });
 
-window.addEventListener('resize', () => { paintFelt(); updateProgress(true); });
-paintFelt();
+window.addEventListener('resize', () => { updateProgress(true); });
 setVol(vol);
 setPlayUI(false);
 drawArm();
