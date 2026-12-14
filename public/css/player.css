@@ -86,10 +86,10 @@ body{font-family:var(--serif);min-height:100vh;overflow-x:hidden;-webkit-font-sm
 .hit{position:absolute;left:10%;top:11.5385%;width:60%;aspect-ratio:1;border-radius:50%;cursor:pointer;background:transparent;border:0;-webkit-appearance:none;appearance:none}
 .hit:focus-visible{outline:2px solid var(--brass-lt);outline-offset:6px}
 
-.startstop{position:absolute;left:4.8%;top:88.2%;width:13.6%;height:6.6%;border-radius:4px;border:1px solid rgba(0,0,0,.55);cursor:pointer;
+.startstop{position:absolute;left:3.8%;top:88.2%;width:17.2%;height:6.6%;border-radius:4px;border:1px solid rgba(0,0,0,.55);cursor:pointer;
   background:repeating-linear-gradient(90deg,rgba(255,255,255,.07) 0 1px,rgba(0,0,0,.04) 1px 3px),linear-gradient(180deg,#e5e7ea,#b7bbc1 55%,#9ea3aa);
-  box-shadow:inset 0 1px 0 rgba(255,255,255,.8),0 2px 3px rgba(0,0,0,.5);color:#2a2c30;font-family:var(--serif);font-size:clamp(7px,.85vw,11px);letter-spacing:.2em;font-variant:all-small-caps;
-  display:flex;align-items:center;justify-content:center;gap:8%;white-space:nowrap;transition:transform .12s ease,box-shadow .12s ease}
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.8),0 2px 3px rgba(0,0,0,.5);color:#2a2c30;font-family:var(--serif);font-size:clamp(6px,.72vw,10px);letter-spacing:.14em;font-variant:all-small-caps;
+  display:flex;align-items:center;justify-content:center;gap:6%;white-space:nowrap;overflow:hidden;padding:0 3%;transition:transform .12s ease,box-shadow .12s ease}
 .startstop:active{transform:translateY(1px);box-shadow:inset 0 1px 0 rgba(255,255,255,.6),0 1px 1px rgba(0,0,0,.5)}
 .startstop i{display:block;width:7%;aspect-ratio:1;border-radius:50%;background:#5a3b16;box-shadow:inset 0 0 2px rgba(0,0,0,.6);transition:background .3s,box-shadow .3s}
 .startstop.on i{background:#ffb347;box-shadow:0 0 8px #ffb347,0 0 2px #fff}
@@ -233,7 +233,7 @@ body{font-family:var(--serif);min-height:100vh;overflow-x:hidden;-webkit-font-sm
   .brand{flex-direction:column;align-items:flex-start;gap:6px;margin-bottom:16px;padding-bottom:14px}
   .brand-back{text-align:left;font-size:12px;letter-spacing:.14em}
   .amp{margin-top:18px;padding:0 9px;border-radius:8px}
-  .startstop{font-size:6px;letter-spacing:.06em;border-radius:2px}
+  .startstop{font-size:6px;letter-spacing:.05em;border-radius:2px}
   .face{padding:10px 10px 9px}
   .face-top{font-size:9px;letter-spacing:.18em}
   .face-foot{font-size:8px;letter-spacing:.18em}

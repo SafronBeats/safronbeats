@@ -527,7 +527,33 @@ paintFelt();
 setVol(vol);
 setPlayUI(false);
 drawArm();
-loadBeats();
+loadBeats().then(async () => {
+  // Embedded on the storefront: queue the most current beat and try to start it.
+  // Autoplay succeeds once the page has user activation (Chrome propagates it to
+  // iframes carrying allow="autoplay"). If blocked, probe first WITHOUT animating:
+  // the beat stays queued with the needle at rest, and one click on the deck starts
+  // everything from there.
+  if (document.documentElement.classList.contains('embed') && BEATS.length) {
+    ensureAudio();
+    audioEl.src = BEATS[beatIdx].preview;
+    try {
+      await audioEl.play();
+      // autoplay granted — run the full needle-drop choreography
+      playing = true;
+      const frac = audioEl.duration ? (audioEl.currentTime || 0) / audioEl.duration : 0;
+      const target = angleForRadius(radiusAt(frac));
+      if (arm.lift < 0.95) await tweenArm({ lift: 1 }, 0.28);
+      await tweenArm({ angle: target }, 1.2);
+      await tweenArm({ lift: 0 }, 0.42);
+      arm.follow = true;
+      motorOn = true; setPlayUI(true);
+      needleThump(true);
+    } catch (e) {
+      // blocked: stay queued at rest; update UI so the beat shows as ready
+      setPlayUI(false);
+    }
+  }
+});
 raf = requestAnimationFrame(frame);
 
 /* ================= embed height report ================= */
