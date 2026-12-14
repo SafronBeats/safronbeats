@@ -286,7 +286,10 @@ async function pause() {
   audioEl.pause();
   if (actx) needleThump(false);
   motorOn = false; setPlayUI(false);
-  await tweenArm({ lift: 1 }, 0.3);
+  // real turntable behavior: lifting the cue also returns the arm to its rest
+  if (arm.lift < 0.95) await tweenArm({ lift: 1 }, 0.25);
+  await tweenArm({ angle: REST }, 0.85);
+  await tweenArm({ lift: 0 }, 0.25);
   busy = false;
 }
 function toggle() { if (playing) pause(); else play(); }
@@ -298,6 +301,16 @@ async function toRest() {
     await tweenArm({ angle: REST }, 0.95);
   }
   await tweenArm({ lift: 0 }, 0.25);
+}
+
+// Arm rest state machine — used whenever playback stops for any reason.
+async function armToRestAnimated() {
+  arm.follow = false;
+  if (Math.abs(arm.angle - REST) > 0.01 || arm.lift > 0.02) {
+    if (arm.lift < 0.95) await tweenArm({ lift: 1 }, 0.25);
+    await tweenArm({ angle: REST }, 0.95);
+    await tweenArm({ lift: 0 }, 0.25);
+  }
 }
 
 async function gotoBeat(i) {
@@ -439,9 +452,11 @@ document.addEventListener('keydown', e => {
 });
 
 audioEl.addEventListener('ended', async () => {
-  playing = false; arm.follow = false;
+  playing = false;
   motorOn = false; setPlayUI(false);
-  await toRest();
+  // needle lifts off at the run-out groove and the arm swings back to its rest
+  if (actx) needleThump(false);
+  await armToRestAnimated();
 });
 
 /* ================= frame loop ================= */

@@ -97,7 +97,9 @@ body{font-family:var(--serif);min-height:100vh;overflow-x:hidden;-webkit-font-sm
 
 /* ---------- amplifier ---------- */
 .amp{position:relative;margin-top:26px;border-radius:10px;padding:0 16px;
-  background:linear-gradient(90deg,var(--walnut-dk),var(--walnut) 3%,var(--walnut) 97%,var(--walnut-dk));
+  background:
+    linear-gradient(90deg,rgba(0,0,0,.55),rgba(0,0,0,0) 3%,rgba(0,0,0,0) 97%,rgba(0,0,0,.55)),
+    url('/assets/textures/texture-wood.png') center/512px 512px;
   box-shadow:0 22px 34px rgba(0,0,0,.45),0 4px 8px rgba(0,0,0,.35)}
 .face{position:relative;border-radius:4px;padding:14px 18px 12px;
   background:linear-gradient(180deg,#221c17,#15110d 60%,#0f0c0a);
@@ -120,7 +122,9 @@ body{font-family:var(--serif);min-height:100vh;overflow-x:hidden;-webkit-font-sm
     repeating-conic-gradient(from 0deg,#7a5f10 0 2.5deg,#e9cc6c 2.5deg 3.5deg,#a8861d 3.5deg 5deg);
   box-shadow:0 6px 10px rgba(0,0,0,.6),0 1px 0 rgba(255,255,255,.2) inset}
 .knob::before{content:"";position:absolute;inset:14%;border-radius:50%;
-  background:conic-gradient(from 200deg,#8a6d12,#f3dc8b 12%,#b8931f 28%,#6f560d 45%,#caa633 62%,#fff0b0 72%,#a9861c 84%,#8a6d12);
+  background:
+    radial-gradient(circle at 40% 35%,rgba(255,250,220,.28),rgba(255,250,220,0) 62%),
+    url('/assets/textures/texture-brass.png') center/256px 256px;
   box-shadow:inset 0 1px 1px rgba(255,255,255,.5),inset 0 -2px 3px rgba(0,0,0,.4),0 0 0 1px rgba(0,0,0,.4)}
 .knob::after{content:"";position:absolute;inset:30%;border-radius:50%;background:radial-gradient(circle at 40% 35%,rgba(255,250,220,.55),rgba(255,250,220,0) 60%)}
 .pointer{position:absolute;inset:0;border-radius:50%;pointer-events:none;will-change:transform}

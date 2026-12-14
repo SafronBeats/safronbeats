@@ -26,14 +26,15 @@
       <section class="deck" id="deck" aria-label="Turntable">
         <svg class="plinth" viewBox="0 0 1000 780" aria-hidden="true">
           <defs>
-            <filter id="wood" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB">
-              <feTurbulence type="fractalNoise" baseFrequency="0.0026 0.06" numOctaves="4" seed="11" result="t"/>
-              <feColorMatrix in="t" type="matrix" values="0.66 0 0 0 0.0  0.44 0 0 0 -0.01  0.31 0 0 0 -0.02  0 0 0 0 1"/>
-            </filter>
-            <filter id="figure" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB">
-              <feTurbulence type="fractalNoise" baseFrequency="0.0012 0.018" numOctaves="2" seed="4" result="f"/>
-              <feColorMatrix in="f" type="matrix" values="0 0 0 0 0.12  0 0 0 0 0.06  0 0 0 0 0.03  1.8 0 0 0 -0.72"/>
-            </filter>
+            <pattern id="woodTex" patternUnits="userSpaceOnUse" width="512" height="512">
+              <image href="/assets/textures/texture-wood.png" width="512" height="512" preserveAspectRatio="none"/>
+            </pattern>
+            <pattern id="aluTex" patternUnits="userSpaceOnUse" width="512" height="512">
+              <image href="/assets/textures/texture-metal.png" width="512" height="512" preserveAspectRatio="none"/>
+            </pattern>
+            <pattern id="brassTex" patternUnits="userSpaceOnUse" width="256" height="256">
+              <image href="/assets/textures/texture-brass.png" width="256" height="256" preserveAspectRatio="none"/>
+            </pattern>
             <linearGradient id="lampLight" x1="0" y1="0" x2="1" y2="1">
               <stop offset="0" stop-color="#ffd9a8" stop-opacity=".30"/>
               <stop offset=".42" stop-color="#ffd9a8" stop-opacity="0"/>
@@ -60,9 +61,7 @@
             <clipPath id="pclip"><rect width="1000" height="780" rx="28"/></clipPath>
           </defs>
           <g clip-path="url(#pclip)">
-            <rect width="1000" height="780" fill="#5c3d2e"/>
-            <rect width="1000" height="780" filter="url(#wood)"/>
-            <rect width="1000" height="780" filter="url(#figure)"/>
+            <rect width="1000" height="780" fill="url(#woodTex)"/>
             <rect width="1000" height="780" fill="url(#lampLight)"/>
             <rect x="2.5" y="2.5" width="995" height="775" rx="26" fill="none" stroke="#ffe2bd" stroke-opacity=".22" stroke-width="3"/>
             <rect x="1" y="1" width="998" height="778" rx="27" fill="none" stroke="#000" stroke-opacity=".45" stroke-width="2"/>
@@ -87,10 +86,11 @@
             <g stroke="#c9a227" stroke-opacity=".5" stroke-width="1.2">
               <path d="M850 84v8M850 208v8M784 150h8M908 150h8M803 103l6 6M891 191l6 6M897 103l-6 6M803 197l6-6"/>
             </g>
-            <circle cx="850" cy="150" r="40" fill="url(#aluR)"/>
+            <circle cx="850" cy="150" r="40" fill="url(#aluTex)"/>
+            <circle cx="850" cy="150" r="40" fill="url(#aluR)" opacity="0.35"/>
             <!-- anti-skate + cue lever -->
             <g transform="translate(944 150)">
-              <circle r="18" fill="url(#aluR)" stroke="#000" stroke-opacity=".4"/>
+              <circle r="18" fill="url(#aluTex)" stroke="#000" stroke-opacity=".4"/>
               <path d="M0 -14v8" stroke="#2a2a2a" stroke-width="2"/>
               <text y="34" text-anchor="middle" font-family="Palatino Linotype, P052, Georgia, serif" font-size="11" letter-spacing="1.5" fill="#ecd27a" fill-opacity=".8">SKATE</text>
             </g>
@@ -102,7 +102,7 @@
             <!-- arm rest -->
             <g transform="translate(873 561)">
               <circle r="20" fill="#000" opacity=".35" transform="translate(4 6)"/>
-              <circle r="17" fill="url(#aluR)"/>
+              <circle r="17" fill="url(#aluTex)"/>
               <path d="M-13 -3 q13 12 26 0" fill="none" stroke="#1b1b1b" stroke-width="4" stroke-linecap="round"/>
             </g>
             <!-- speed marks -->
@@ -177,7 +177,8 @@
             <g transform="translate(850 150)">
               <!-- counterweight -->
               <rect x="-58" y="-6" width="60" height="12" rx="3" fill="url(#tubeG)"/>
-              <rect x="-120" y="-25" width="66" height="50" rx="8" fill="url(#cwG)" stroke="#4d3b07" stroke-width="1"/>
+              <rect x="-120" y="-25" width="66" height="50" rx="8" fill="url(#brassTex)" stroke="#4d3b07" stroke-width="1"/>
+              <rect x="-120" y="-25" width="66" height="50" rx="8" fill="url(#cwG)" opacity="0.35" stroke="#4d3b07" stroke-width="1"/>
               <g stroke="#6f560d" stroke-opacity=".7" stroke-width="1.2"><path d="M-112 -24v48M-106 -24v48M-100 -24v48M-94 -24v48M-88 -24v48"/></g>
               <rect x="-72" y="-25" width="4" height="50" fill="#3b2c06" opacity=".45"/>
               <!-- tube -->
