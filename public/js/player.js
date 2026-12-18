@@ -534,7 +534,7 @@ raf = requestAnimationFrame(frame);
 /* ================= playlist toggle ================= */
 // The playlist (right-hand panel) is hidden by default; the button pops it out.
 const playlistBtn = $('playlistBtn');
-const playlistLabel = playlistBtn ? playlistBtn.querySelector('.label') : null;
+const playlistLabel = playlistBtn ? playlistBtn.querySelector('.sr') : null;
 function setPlaylistOpen(open) {
   document.documentElement.classList.toggle('playlist-hidden', !open);
   if (playlistBtn) playlistBtn.setAttribute('aria-expanded', String(open));
@@ -561,4 +561,28 @@ if (document.documentElement.classList.contains('embed')) {
   setTimeout(reportEmbedHeight, 1600);
   window.addEventListener('resize', reportEmbedHeight);
 }
+
+/* ================= floating dust ================= */
+// Tiny motes drift upward through the dark air behind the room — adds depth.
+// Skipped when the user prefers reduced motion.
+function buildDust() {
+  if (reduce) return;
+  const field = document.createElement('div');
+  field.className = 'dust-field';
+  field.setAttribute('aria-hidden', 'true');
+  const N = 34;
+  for (let i = 0; i < N; i++) {
+    const d = document.createElement('i');
+    const size = 1.1 + Math.random() * 2.1;
+    const left = Math.random() * 100;
+    const top = 18 + Math.random() * 82;
+    const dur = 16 + Math.random() * 26;
+    const delay = -Math.random() * dur;
+    const glow = 0.35 + Math.random() * 0.65;
+    d.style.cssText = 'left:' + left.toFixed(2) + '%;top:' + top.toFixed(2) + '%;width:' + size.toFixed(1) + 'px;height:' + size.toFixed(1) + 'px;opacity:' + glow.toFixed(2) + ';animation-duration:' + dur.toFixed(1) + 's;animation-delay:' + delay.toFixed(1) + 's';
+    field.appendChild(d);
+  }
+  document.body.appendChild(field);
+}
+buildDust();
 })();
