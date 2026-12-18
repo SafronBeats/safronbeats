@@ -531,6 +531,22 @@ loadBeats().then(async () => {
 });
 raf = requestAnimationFrame(frame);
 
+/* ================= playlist toggle ================= */
+// The playlist (right-hand panel) is hidden by default; the button pops it out.
+const playlistBtn = $('playlistBtn');
+const playlistLabel = playlistBtn ? playlistBtn.querySelector('.label') : null;
+function setPlaylistOpen(open) {
+  document.documentElement.classList.toggle('playlist-hidden', !open);
+  if (playlistBtn) playlistBtn.setAttribute('aria-expanded', String(open));
+  if (playlistLabel) playlistLabel.textContent = open ? 'Hide the playlist' : 'Show the playlist';
+  reportEmbedHeight();
+}
+if (playlistBtn) {
+  playlistBtn.addEventListener('click', () => {
+    setPlaylistOpen(document.documentElement.classList.contains('playlist-hidden'));
+  });
+}
+
 /* ================= embed height report ================= */
 // When embedded (?embed=1), tell the parent page how tall the room is so it can size the iframe.
 function reportEmbedHeight() {

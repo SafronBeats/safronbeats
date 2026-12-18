@@ -254,3 +254,23 @@ html.embed .stage{grid-template-columns:minmax(0,1.2fr) minmax(300px,1fr);gap:cl
 html.embed .keys{display:none}
 html.embed .lease{margin-top:10px}
 html.embed .crate{margin-top:10px;padding-top:10px}
+
+/* ---------- playlist toggle (panel hidden by default) ---------- */
+.playlist-btn{display:flex;align-items:center;gap:9px;width:fit-content;margin:16px auto 0;
+  font-family:var(--serif);font-size:13px;letter-spacing:.18em;font-variant:all-small-caps;color:rgba(236,210,122,.85);
+  background:linear-gradient(180deg,#1a1512,#110e0b);border:1px solid rgba(201,162,39,.45);border-radius:3px;
+  padding:9px 18px;cursor:pointer;transition:border-color .25s,color .25s,box-shadow .25s,transform .12s}
+.playlist-btn svg{width:14px;height:14px;flex:none}
+.playlist-btn:hover{color:var(--brass-lt);border-color:rgba(201,162,39,.8);box-shadow:0 0 12px rgba(201,162,39,.16)}
+.playlist-btn:focus-visible{outline:2px solid var(--brass-lt);outline-offset:3px}
+.playlist-btn:active{transform:translateY(1px)}
+
+html.playlist-hidden .stage{grid-template-columns:1fr}
+html.playlist-hidden .left{max-width:860px;width:100%;justify-self:center}
+html.playlist-hidden aside.panel{display:none}
+html:not(.playlist-hidden) .panel{animation:playlistIn .28s ease both}
+@keyframes playlistIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+
+@media (max-width:560px){
+  .playlist-btn{margin-top:12px;font-size:12px;letter-spacing:.13em;padding:8px 14px}
+}
