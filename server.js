@@ -47,7 +47,7 @@ app.use((req, res, next) => {
   next();
 });
 
-app.use(express.static(PUBLIC_DIR, { extensions: ['html'], maxAge: '1h' }));
+app.use(express.static(PUBLIC_DIR, { extensions: ['html'], maxAge: 0 }));
 
 app.get('/health', (req, res) => {
   const dbx = db.load();
