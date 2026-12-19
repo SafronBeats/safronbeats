@@ -43,6 +43,11 @@ async function boot() {
   CONFIG = await cfgRes.json();
   renderSummary(cart);
   renderPayMethods();
+  const emailEl = document.getElementById('storeEmailLink');
+  if (emailEl && CONFIG?.email) {
+    emailEl.href = `mailto:${CONFIG.email}`;
+    emailEl.textContent = CONFIG.email;
+  }
   $('#buyerEmail').focus({ preventScroll: true });
   window.scrollTo(0, 0);
 }
