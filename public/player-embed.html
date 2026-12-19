@@ -336,6 +336,8 @@
   <p class="fine">Every beat is the artist's own work. Drop the needle, then lease what you love.</p>
 </div>
 
+<!-- Floating dust: a looping WebM rendered with EffectCraft (source: public/assets/dust-animation.ecproj). Hidden when the user prefers reduced motion; CSS motes are the fallback if the WebM can't play. -->
+<video class="dust-field" id="dustField" src="/assets/dust.webm" autoplay muted loop playsinline preload="auto" aria-hidden="true"></video>
 <audio id="audioEl" preload="auto" crossorigin="anonymous"></audio>
 <script>
 // Embed mode: ?embed=1 hides the header + fine print and compacts the layout for iframing.

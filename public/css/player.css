@@ -274,8 +274,8 @@ html:not(.playlist-hidden) .panel{animation:playlistIn .28s ease both}
   .playlist-btn{margin-top:12px;height:36px;padding:0 10px}
 }
 
-/* ---------- floating dust (atmosphere) ---------- */
-.dust-field{position:fixed;inset:0;z-index:0;pointer-events:none;overflow:hidden}
+/* ---------- floating dust (EffectCraft WebM + CSS mote fallback) ---------- */
+.dust-field{position:fixed;inset:0;z-index:0;pointer-events:none;overflow:hidden;object-fit:cover;opacity:.9}
 .dust-field i{position:absolute;border-radius:50%;
   background:radial-gradient(circle,rgba(255,224,170,.95) 0%,rgba(255,224,170,0) 70%);
   animation:dustRise ease-in-out infinite}
@@ -286,4 +286,4 @@ html:not(.playlist-hidden) .panel{animation:playlistIn .28s ease both}
   88%{opacity:.9}
   100%{transform:translate3d(0,-96px,0);opacity:0}
 }
-@media (prefers-reduced-motion: reduce){.dust-field i{animation:none}}
+@media (prefers-reduced-motion: reduce){.dust-field{display:none}}

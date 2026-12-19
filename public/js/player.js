@@ -562,9 +562,9 @@ if (document.documentElement.classList.contains('embed')) {
   window.addEventListener('resize', reportEmbedHeight);
 }
 
-/* ================= floating dust ================= */
-// Tiny motes drift upward through the dark air behind the room — adds depth.
-// Skipped when the user prefers reduced motion.
+/* ================= floating dust (EffectCraft) ================= */
+// The drift is rendered with EffectCraft (public/assets/dust.webm, source: dust-animation.ecproj).
+// Tiny CSS motes are the fallback when the WebM can't play. Skipped when the user prefers reduced motion.
 function buildDust() {
   if (reduce) return;
   const field = document.createElement('div');
@@ -584,5 +584,15 @@ function buildDust() {
   }
   document.body.appendChild(field);
 }
-buildDust();
+const dustVideo = document.getElementById('dustField');
+if (reduce) {
+  if (dustVideo) dustVideo.remove();
+} else if (dustVideo) {
+  dustVideo.addEventListener('error', () => {
+    dustVideo.remove();
+    buildDust(); // CSS mote fallback
+  }, { once: true });
+} else {
+  buildDust();
+}
 })();
