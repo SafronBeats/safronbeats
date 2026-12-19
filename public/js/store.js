@@ -117,9 +117,9 @@ function addToCart(beat, tierKey, tierName, amount) {
       cover: beat.cover || null,
     });
     writeCart(cart);
-    toast(`Added — ${beat.title} (${tierName})`);
+    toast(`Added — ${beat.title} (${tierName}). Open the cart when you're ready.`);
   }
-  openCart();
+  // No auto-drawer: toast + badge are the confirmation; the drawer opens on demand
 }
 
 function renderCartCount() {
@@ -492,17 +492,19 @@ function openLicense(id) {
   $('#modalArt').innerHTML = artHTML(beat, { compact: 2 });
   $('#modalSelected').textContent = '—';
 
+  const RECOMMENDED = 'trackout'; // default recommendation — middle of the range, best fit for most buyers
   const tiers = (CONFIG?.tiers || []).filter((t) => !(t.exclusive && beat.exclusiveSold));
   $('#tierList').innerHTML = tiers
     .map((t) => {
       const price = beat.prices[t.key];
       const missing = (t.files.includes('wav') && !beat.has.wav) || (t.files.includes('stems') && !beat.has.stems);
       const label = t.exclusive ? 'Exclusive · make an offer' : money(price);
-      return `<label class="tier" data-tier="${esc(t.key)}" data-selected="false" ${missing ? 'style="opacity:.45;cursor:not-allowed"' : ''}>
+      const isRec = t.key === RECOMMENDED;
+      return `<label class="tier" data-tier="${esc(t.key)}" data-selected="false" ${isRec ? 'data-recommended="true"' : ''} ${missing ? 'style="opacity:.45;cursor:not-allowed"' : ''}>
         <input type="radio" name="tier" value="${esc(t.key)}" ${missing ? 'disabled' : ''}>
         <div>
-          <div class="tier-name">${esc(t.name)} ${t.exclusive ? '<span class="tag">One buyer</span>' : `<span class="tag">${esc(t.short)}</span>`}</div>
-          <ul class="tier-terms">${t.terms.slice(0, 4).map((x) => `<li>${esc(x)}</li>`).join('')}</ul>
+          <div class="tier-name">${esc(t.name)} ${t.exclusive ? '<span class="tag">One buyer</span>' : `<span class="tag">${esc(t.short)}</span>`}${isRec ? '<span class="tag tag-rec">Recommended</span>' : ''}</div>
+          <ul class="tier-terms">${t.terms.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>
           ${missing ? '<div class="hint" style="margin-top:6px">Files for this tier are not uploaded for this beat yet.</div>' : ''}
         </div>
         <div class="tier-price">${label}</div>
@@ -523,7 +525,9 @@ function openLicense(id) {
     });
   });
 
-  const first = tiers.find((t) => !(t.files.includes('wav') && !beat.has.wav) && !(t.files.includes('stems') && !beat.has.stems));
+  // Pre-select the recommended tier when it's available — it's the guidance, not just the first option
+  const rec = tiers.find((t) => t.key === RECOMMENDED && !(t.files.includes('wav') && !beat.has.wav) && !(t.files.includes('stems') && !beat.has.stems));
+  const first = rec || tiers.find((t) => !(t.files.includes('wav') && !beat.has.wav) && !(t.files.includes('stems') && !beat.has.stems));
   if (first) {
     const row = $(`#tierList .tier[data-tier="${first.key}"]`);
     if (row) row.click();
