@@ -339,10 +339,15 @@ function buildOrder(items, buyer, provider) {
     });
   }
   if (!lines.length) throw httpError(400, 'Your cart is empty.');
-  const total = money(lines.reduce((s, l) => s + l.amount, 0));
+  const subtotal = money(lines.reduce((s, l) => s + l.amount, 0));
+  // Bundle 4: 4+ beats in the cart → 50% off the subtotal
+  const bundleDiscount = lines.length >= 4 ? money(subtotal * 0.5) : 0;
+  const total = money(subtotal - bundleDiscount);
   const order = {
     id: db.id(10),
     items: lines,
+    subtotal,
+    bundleDiscount,
     total,
     currency: STORE.currency,
     buyer: {

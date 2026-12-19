@@ -171,7 +171,20 @@ function renderCart() {
       })
     );
   }
-  const total = cart.reduce((s, i) => s + Number(i.amount || 0), 0);
+  const subtotal = cart.reduce((s, i) => s + Number(i.amount || 0), 0);
+  // Bundle 4: 4+ beats → 50% off the subtotal
+  const isBundle = cart.length >= 4;
+  const discount = isBundle ? Math.round(subtotal * 0.5 * 100) / 100 : 0;
+  const total = Math.round((subtotal - discount) * 100) / 100;
+  const bl = $('#bundleLine');
+  if (bl) {
+    if (isBundle) {
+      bl.style.display = 'block';
+      bl.textContent = `4-beat bundle — 50% off (−${money(discount)})`;
+    } else {
+      bl.style.display = 'none';
+    }
+  }
   const t = $('#cartTotal');
   if (t) t.textContent = money(total);
   const cb = $('#checkoutBtn');

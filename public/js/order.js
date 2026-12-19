@@ -102,11 +102,14 @@ function renderItems(order, paid) {
 }
 
 function renderReceipt(order) {
+  const discountRow = order.bundleDiscount
+    ? `<div class="summary-line"><span>4-beat bundle — 50% off</span><span>−${money(order.bundleDiscount)}</span></div>`
+    : '';
   const rows = order.items
     .map(
       (i) => `<div class="summary-line"><span>${esc(i.title)}<br><span style="color:var(--muted);font-size:10.5px;letter-spacing:.08em;text-transform:uppercase">${esc(i.tierName)} · ${esc(i.licenseNo)}</span></span><span>${money(i.amount)}</span></div>`
     )
-    .join('');
+    .join('') + discountRow;
   $('#receipt').innerHTML = `${rows}
     <div class="summary-total"><span class="eyebrow">Total</span><strong>${money(order.total)}</strong></div>
     <div style="margin-top:14px;display:grid;gap:6px">

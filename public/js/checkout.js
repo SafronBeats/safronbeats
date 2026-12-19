@@ -47,15 +47,26 @@ async function boot() {
   window.scrollTo(0, 0);
 }
 
+// Bundle 4: 4+ beats in the cart → 50% off the subtotal
+function cartDiscount(cart) {
+  const subtotal = cart.reduce((s, i) => s + Number(i.amount || 0), 0);
+  const isBundle = cart.length >= 4;
+  const discount = isBundle ? Math.round(subtotal * 0.5 * 100) / 100 : 0;
+  return { subtotal, isBundle, discount, total: Math.round((subtotal - discount) * 100) / 100 };
+}
+
 function renderSummary(cart) {
+  const d = cartDiscount(cart);
+  const discountRow = d.isBundle
+    ? `<div class="summary-line"><span>4-beat bundle — 50% off</span><span>−${money(d.discount)}</span></div>`
+    : '';
   $('#summary').innerHTML = cart
     .map(
       (i) => `<div class="summary-line"><span>${esc(i.title)}<br><span style="color:var(--muted);font-size:11px;letter-spacing:.08em;text-transform:uppercase">${esc(i.tierName)}</span></span><span>${money(i.amount)}</span></div>`
     )
-    .join('');
-  const total = cart.reduce((s, i) => s + Number(i.amount || 0), 0);
-  $('#total').textContent = money(total);
-  $('#payBtn').textContent = `Pay ${money(total)}`;
+    .join('') + discountRow;
+  $('#total').textContent = money(d.total);
+  $('#payBtn').textContent = `Pay ${money(d.total)}`;
 }
 
 function renderPayMethods() {
@@ -149,7 +160,7 @@ $('#checkoutForm')?.addEventListener('submit', async (e) => {
   } catch (ex) {
     fail(ex.message);
     btn.disabled = false;
-    btn.textContent = `Pay ${money(readCart().reduce((s, i) => s + Number(i.amount || 0), 0))}`;
+    btn.textContent = `Pay ${money(cartDiscount(readCart()).total)}`;
   }
 
   function fail(msg) {
