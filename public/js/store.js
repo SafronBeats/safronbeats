@@ -21,6 +21,10 @@ let current = null;
 let selectedTier = null;
 let activeBeat = null;
 
+// Record player state — grid clicks drive it
+let recordCurrent = null;
+let recordPlaying = false;
+
 /* ---------- utils ---------- */
 
 function esc(s) {
@@ -347,6 +351,17 @@ function renderGenreChips() {
   );
 }
 
+// The record player reports playback state so the grid cards follow it
+window.addEventListener('message', (e) => {
+  if (e.origin !== location.origin) return;
+  const d = e.data;
+  if (!d || d.type !== 'hifiwalnut:state') return;
+  const beat = d.beat ? BEATS.find(b => b.slug === d.beat || b.id === d.beat) : null;
+  if (beat) { recordCurrent = beat; current = beat; }
+  recordPlaying = !!d.playing;
+  syncPlayingStates();
+});
+
 /* ---------- player ---------- */
 
 const audio = $('#audio');
@@ -355,7 +370,9 @@ let queueIndex = -1;
 
 function syncPlayingStates() {
   $$('.beat').forEach((el) => {
-    const on = current && el.dataset.id === current.id && !audio.paused;
+    const rec = recordCurrent && el.dataset.id === recordCurrent.id && recordPlaying;
+    const bot = current && el.dataset.id === current.id && !audio.paused;
+    const on = rec || bot;
     el.classList.toggle('is-playing', !!on);
     const fab = $('.play-fab', el);
     if (fab) fab.innerHTML = on
@@ -370,9 +387,21 @@ function playBeat(id) {
     toast('Preview not uploaded yet', true);
     return;
   }
+  // The record player (iframe) plays beats — the bottom bar stays out of the way.
+  const frame = document.getElementById('listenFrame');
+  if (frame && frame.contentWindow) {
+    if (audio && !audio.paused) audio.pause();
+    recordCurrent = beat; recordPlaying = true;
+    current = beat;
+    frame.contentWindow.postMessage({ type: 'hifiwalnut:play-beat', id: beat.slug || beat.id }, location.origin);
+    syncPlayingStates();
+    return;
+  }
+  // Fallback (record player unavailable): the bottom bar
   if (current && current.id === beat.id) {
     if (audio.paused) audio.play().catch(() => {});
     else audio.pause();
+    syncPlayingStates();
     return;
   }
   current = beat;
@@ -393,6 +422,7 @@ function playBeat(id) {
   });
   $('#player').classList.add('open');
   document.body.style.paddingBottom = '84px';
+  syncPlayingStates();
 }
 
 $('#playBtn')?.addEventListener('click', () => {

@@ -9,6 +9,33 @@
 'use strict';
 const $ = id => document.getElementById(id);
 const reduce = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+
+// ── Parent-page command channel (the homepage beats grid) ──
+// The homepage posts { type: 'hifiwalnut:play-beat', id } (slug or id) when a beat
+// card is clicked; the record player answers with { type: 'hifiwalnut:state', playing, beat }
+// so the parent can keep the card marked. The autoplay is kept (not paused).
+let pendingPlayBeat = null;
+function playBeatRequest(slugOrId) {
+  const i = BEATS.findIndex(b => b.slug === slugOrId || b.id === slugOrId);
+  if (i < 0) return;
+  if (i === beatIdx) { toggle(); return; }   // same beat → toggle play/pause
+  (async () => {
+    await gotoBeat(i);
+    if (!playing) await play();
+  })();
+}
+window.addEventListener('message', (e) => {
+  if (!e || e.origin !== location.origin) return;
+  const d = e.data;
+  if (!d || d.type !== 'hifiwalnut:play-beat') return;
+  if (!BEATS.length) { pendingPlayBeat = d.id; return; }   // beats still loading
+  playBeatRequest(d.id);
+});
+function emitState() {
+  if (!document.documentElement.classList.contains('embed')) return;
+  const b = BEATS[beatIdx];
+  try { parent.postMessage({ type: 'hifiwalnut:state', playing: playing, beat: b ? b.slug : null }, location.origin); } catch (e) {}
+}
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 function hashStr(s) {
   let h = 2166136261;
@@ -148,6 +175,8 @@ async function loadBeats() {
   const i = q ? BEATS.findIndex(b => b.slug === q || b.id === q) : 0;
   selectBeat(i >= 0 ? i : 0);
   applyBeat();
+  // A beat clicked from the parent before beats loaded
+  if (pendingPlayBeat) { const id = pendingPlayBeat; pendingPlayBeat = null; playBeatRequest(id); }
 }
 
 function renderSleeves() {
@@ -230,6 +259,7 @@ function setPlayUI(on) {
   deckBtn.classList.toggle('on', motorOn);
   amp.classList.toggle('on', on || motorOn);
   led33.setAttribute('fill', motorOn ? '#ffb04a' : '#3a2508');
+  emitState();
 }
 
 async function play() {
@@ -310,6 +340,7 @@ async function gotoBeat(i) {
     audioEl.src = BEATS[beatIdx].preview;
     if (arm.lift > 0.5 && Math.abs(arm.angle - REST) > 0.01) { busy = true; await tweenArm({ angle: angleForRadius(R_OUT) }, 0.6); busy = false; }
   }
+  emitState();
 }
 
 function seekTo(frac) {
