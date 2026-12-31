@@ -12,6 +12,7 @@ const db = require('./lib/db');
 const licenses = require('./lib/licenses');
 const paypal = require('./lib/paypal');
 const stripe = require('./lib/stripe');
+const { MAX_QUOTE_ITEMS, createQuoteStore, publicQuote } = require('./lib/checkout-quotes');
 
 const ROOT = __dirname;
 const PUBLIC_DIR = path.join(ROOT, 'public');
@@ -23,14 +24,14 @@ for (const d of [UPLOAD_DIR, TMP_DIR]) {
 }
 
 const STORE = {
-  name: process.env.STORE_NAME || 'SAFRONBEATS',
+  name: process.env.STORE_NAME || 'SAFRON BEATS',
   tagline: process.env.STORE_TAGLINE || 'Beats that carry a record.',
   currency: (process.env.STORE_CURRENCY || 'USD').toUpperCase(),
   email: process.env.CONTACT_EMAIL || 'safronbeats@gmail.com',
   instagram: process.env.INSTAGRAM_URL || '',
   youtube: process.env.YOUTUBE_URL || '',
   adminPassword: process.env.ADMIN_PASSWORD || 'safron',
-  producer: process.env.PRODUCER_NAME || 'SAFRONBEATS',
+  producer: process.env.PRODUCER_NAME || 'SAFRON BEATS',
 };
 
 const app = express();
@@ -164,6 +165,10 @@ function publicBeat(b, { includeUnpublished = false } = {}) {
   };
 }
 
+function demoCheckoutEnabled() {
+  return process.env.ALLOW_DEMO_CHECKOUT === 'true' && !paypal.configured() && !stripe.configured();
+}
+
 function storeConfig() {
   return {
     name: STORE.name,
@@ -176,7 +181,7 @@ function storeConfig() {
     providers: {
       paypal: paypal.configured(),
       stripe: stripe.configured(),
-      demo: !paypal.configured() && !stripe.configured(),
+      demo: demoCheckoutEnabled(),
     },
     paypalMode: paypal.envName(),
     tiers: licenses.PUBLIC_TIERS,
@@ -290,10 +295,12 @@ app.get('/media/cover/:id', (req, res) => {
 /* checkout                                                           */
 /* ------------------------------------------------------------------ */
 
-function buildOrder(items, buyer, provider) {
-  const dbx = db.load();
+const checkoutQuotes = createQuoteStore();
+
+function priceCartItems(items, dbx) {
   const lines = [];
   for (const raw of items) {
+    if (!raw || typeof raw !== 'object') throw httpError(400, 'Invalid cart item.');
     const beat = dbx.beats.find((b) => b.id === raw.beatId || b.slug === raw.beatId);
     if (!beat) throw httpError(400, 'A product in your cart is no longer available.');
     if (!beat.published) throw httpError(400, `"${beat.title}" is not on sale yet.`);
@@ -340,16 +347,44 @@ function buildOrder(items, buyer, provider) {
   }
   if (!lines.length) throw httpError(400, 'Your cart is empty.');
   const subtotal = money(lines.reduce((s, l) => s + l.amount, 0));
-  // Bundle 4: 4+ beats in the cart → 50% off the subtotal
-  const bundleDiscount = lines.length >= 4 ? money(subtotal * 0.5) : 0;
-  const total = money(subtotal - bundleDiscount);
+  // Automatic discounts are disabled; historical orders retain their stored bundleDiscount.
+  const total = subtotal;
+  return { lines, subtotal, total };
+}
+
+function buildOrder(items, buyer, provider, quote = null) {
+  const dbx = db.load();
+  let lines;
+  let subtotal;
+  let total;
+  let currency = STORE.currency;
+  if (quote) {
+    // Revalidate before consumption so rejected validation does not burn the quote.
+    priceCartItems(quote.items, dbx);
+    // This synchronous transition happens before the order is persisted, so
+    // concurrent requests in this process cannot both consume the same quote.
+    const consumed = checkoutQuotes.consume(quote.id);
+    if (!consumed) {
+      throw httpError(400, 'Checkout quote is invalid or has expired. Refresh checkout and try again.');
+    }
+    quote = consumed;
+    lines = quote.items;
+    subtotal = quote.subtotal;
+    total = quote.total;
+    currency = quote.currency;
+  } else {
+    const priced = priceCartItems(items, dbx);
+    lines = priced.lines;
+    subtotal = priced.subtotal;
+    total = priced.total;
+  }
   const order = {
     id: db.id(10),
     items: lines,
     subtotal,
-    bundleDiscount,
+    bundleDiscount: 0,
     total,
-    currency: STORE.currency,
+    currency,
     buyer: {
       name: String(buyer?.name || '').trim().slice(0, 120),
       email: String(buyer?.email || '').trim().slice(0, 160),
@@ -370,14 +405,85 @@ function httpError(status, message) {
   return err;
 }
 
-function fulfill(order, extra = {}) {
+function paymentCents(value) {
+  if (value === null || value === undefined || value === '') return null;
+  const n = Number(value);
+  return Number.isFinite(n) ? Math.round(n * 100) : null;
+}
+
+const paymentLocks = new Map();
+
+async function withPaymentLock(orderId, fn) {
+  const previous = paymentLocks.get(orderId) || Promise.resolve();
+  let release;
+  const current = new Promise((resolve) => { release = resolve; });
+  paymentLocks.set(orderId, current);
+  await previous;
+  try {
+    return await fn();
+  } finally {
+    release();
+    if (paymentLocks.get(orderId) === current) paymentLocks.delete(orderId);
+  }
+}
+
+function flagPaymentReview(order, provider, reason) {
+  const dbx = db.load();
+  const stored = dbx.orders.find((o) => o.id === order.id);
+  if (!stored || stored.status !== 'pending') return false;
+  const event = { provider, reason, flaggedAt: new Date().toISOString() };
+  stored.paymentReview = event;
+  const history = Array.isArray(stored.paymentReviewHistory) ? stored.paymentReviewHistory : [];
+  history.push(event);
+  stored.paymentReviewHistory = history;
+  db.save();
+  console.warn(`[${provider}] payment review for ${order.id}: ${reason}`);
+  return true;
+}
+
+function rejectPayment(order, provider, reason, res) {
+  flagPaymentReview(order, provider, reason);
+  return res.redirect(`/order/${order.id}?error=verify`);
+}
+
+function pendingOrder(orderId) {
+  const order = db.load().orders.find((o) => o.id === orderId);
+  return order && order.status === 'pending' && !order.paymentReview ? order : null;
+}
+
+function stripeSessionMismatch(order, session, sessionId) {
+  const storedSessionId = order.providerSessionId || order.providerRef;
+  if (!storedSessionId || storedSessionId !== sessionId || session.id !== storedSessionId) return 'session_mismatch';
+  if (session.client_reference_id !== order.id || session.metadata?.orderId !== order.id) return 'order_reference_mismatch';
+  const expectedCents = paymentCents(order.total);
+  if (expectedCents === null || session.amount_total !== expectedCents) return 'amount_mismatch';
+  if (String(session.currency || '').toUpperCase() !== String(order.currency || '').toUpperCase()) return 'currency_mismatch';
+  if (session.payment_status !== 'paid' || session.status !== 'complete') return 'payment_not_complete';
+  return null;
+}
+
+function payPalCaptureMismatch(order, result) {
+  if (result.status !== 'COMPLETED' || result.captureStatus !== 'COMPLETED' || !result.captureId) return 'capture_not_completed';
+  const expectedCents = paymentCents(order.total);
+  const capturedCents = paymentCents(result.amount);
+  if (expectedCents === null || capturedCents === null || capturedCents !== expectedCents) return 'amount_mismatch';
+  if (String(result.currency || '').toUpperCase() !== String(order.currency || '').toUpperCase()) return 'currency_mismatch';
+  if (result.referenceId !== order.id) return 'order_reference_mismatch';
+  return null;
+}
+
+function fulfill(order, extra = {}, { allowReview = false } = {}) {
   if (order.status === 'paid') return order;
   const dbx = db.load();
   const stored = dbx.orders.find((o) => o.id === order.id);
   if (!stored) return order;
+  if (stored.status === 'paid') return stored;
+  if (stored.status !== 'pending') return stored;
+  if (stored.paymentReview && !allowReview) return stored;
   stored.status = 'paid';
   stored.paidAt = new Date().toISOString();
   Object.assign(stored, extra);
+  stored.paymentReview = null;
   for (const item of stored.items) {
     const beat = dbx.beats.find((b) => b.id === item.beatId);
     if (!beat) continue;
@@ -388,35 +494,67 @@ function fulfill(order, extra = {}) {
   return stored;
 }
 
+app.post('/api/checkout/quote', (req, res, next) => {
+  try {
+    const items = (req.body || {}).items;
+    if (!Array.isArray(items) || !items.length) throw httpError(400, 'Your cart is empty.');
+    if (items.length > MAX_QUOTE_ITEMS) throw httpError(400, `A quote can contain at most ${MAX_QUOTE_ITEMS} items.`);
+    const dbx = db.loadReadOnly();
+    if (!dbx) throw httpError(503, 'Catalog is temporarily unavailable.');
+    const priced = priceCartItems(items, dbx);
+    const quote = checkoutQuotes.create({
+      items: priced.lines,
+      subtotal: priced.subtotal,
+      total: priced.total,
+      currency: STORE.currency,
+    });
+    res.status(201).json(publicQuote(quote));
+  } catch (err) {
+    next(err);
+  }
+});
+
 app.post('/api/checkout', async (req, res, next) => {
   try {
-    const { items, buyer, provider } = req.body || {};
-    if (!Array.isArray(items) || !items.length) throw httpError(400, 'Your cart is empty.');
+    const { items, buyer, provider, quoteId } = req.body || {};
+    const hasQuote = quoteId !== undefined && quoteId !== null && String(quoteId).trim() !== '';
+    if (!hasQuote && (!Array.isArray(items) || !items.length)) throw httpError(400, 'Your cart is empty.');
     if (!buyer?.email || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(String(buyer.email))) {
       throw httpError(400, 'A valid email address is required — that is where your license and download links go.');
     }
-    const chosen = ['paypal', 'stripe', 'demo'].includes(provider) ? provider : 'demo';
+    const chosen = String(provider || '');
+    if (!['paypal', 'stripe', 'demo'].includes(chosen)) throw httpError(400, 'Unknown payment provider.');
+    if (chosen === 'demo' && !demoCheckoutEnabled()) throw httpError(400, 'Preview checkout is not enabled.');
     if (chosen === 'paypal' && !paypal.configured()) throw httpError(400, 'PayPal is not configured.');
     if (chosen === 'stripe' && !stripe.configured()) throw httpError(400, 'Card payments are not configured.');
 
-    const order = buildOrder(items, buyer, chosen);
+    let order;
+    if (hasQuote) {
+      const quote = checkoutQuotes.get(String(quoteId).trim());
+      if (!quote) throw httpError(400, 'Checkout quote is invalid or has expired. Refresh checkout and try again.');
+      order = buildOrder(items, buyer, chosen, quote);
+    } else {
+      order = buildOrder(items, buyer, chosen);
+    }
     const origin = storeOrigin(req);
     const summary = order.items.map((i) => `${i.title} (${i.tierName})`).join(', ');
 
     if (chosen === 'demo') {
-      fulfill(order, { providerRef: 'demo', note: 'Preview checkout — no live payment provider configured.' });
+      const fulfilled = fulfill(order, { providerRef: 'demo', note: 'Preview checkout — no live payment provider configured.' });
+      if (fulfilled.status !== 'paid') throw httpError(409, 'Order requires payment review.');
       return res.json({ orderId: order.id, redirect: `/order/${order.id}?new=1` });
     }
 
     if (chosen === 'paypal') {
       const pp = await paypal.createOrder({
         amount: order.total,
-        currency: STORE.currency,
+        currency: order.currency,
         description: `${STORE.name}: ${summary}`,
         returnUrl: `${origin}/checkout/paypal/return?order=${order.id}`,
         cancelUrl: `${origin}/order/${order.id}?cancelled=1`,
         referenceId: order.id,
       });
+      order.providerOrderId = pp.id;
       order.providerRef = pp.id;
       db.save();
       return res.json({ orderId: order.id, redirect: pp.approveUrl });
@@ -429,12 +567,13 @@ app.post('/api/checkout', async (req, res, next) => {
           name: `${i.title} — ${i.tierName}`,
           description: `${STORE.name} license · ${i.licenseNo}`,
         })),
-        currency: STORE.currency,
+        currency: order.currency,
         successUrl: `${origin}/checkout/stripe/success?order=${order.id}&session_id={CHECKOUT_SESSION_ID}`,
         cancelUrl: `${origin}/order/${order.id}?cancelled=1`,
         orderId: order.id,
         customerEmail: order.buyer.email,
       });
+      order.providerSessionId = session.id;
       order.providerRef = session.id;
       db.save();
       return res.json({ orderId: order.id, redirect: session.url });
@@ -444,46 +583,78 @@ app.post('/api/checkout', async (req, res, next) => {
   }
 });
 
-app.get('/checkout/paypal/return', async (req, res) => {
+app.get('/checkout/paypal/return', (req, res) => {
   const orderId = String(req.query.order || '');
   const token = String(req.query.token || '');
-  const dbx = db.load();
-  const order = dbx.orders.find((o) => o.id === orderId);
-  if (!order) return res.redirect('/?error=order-not-found');
-  try {
-    const result = await paypal.captureOrder(token);
-    if (result.status !== 'COMPLETED') {
-      return res.redirect(`/order/${order.id}?cancelled=1`);
+  return withPaymentLock(orderId, async () => {
+    try {
+      const order = db.load().orders.find((o) => o.id === orderId);
+      if (!order) return res.redirect('/?error=order-not-found');
+      if (order.status === 'paid') return res.redirect(`/order/${order.id}`);
+      if (order.status !== 'pending' || order.paymentReview) return res.redirect(`/order/${order.id}?error=verify`);
+      const storedToken = order.providerOrderId || order.providerRef;
+      if (!storedToken || token !== storedToken) return res.redirect(`/order/${orderId}?error=verify`);
+
+      const result = await paypal.captureOrder(token);
+      const latest = pendingOrder(orderId);
+      if (!latest) return res.redirect(`/order/${orderId}?error=verify`);
+      if ((latest.providerOrderId || latest.providerRef) !== token) {
+        return res.redirect(`/order/${orderId}?error=verify`);
+      }
+      const mismatch = payPalCaptureMismatch(latest, result);
+      if (mismatch) return rejectPayment(latest, 'paypal', mismatch, res);
+      const fulfilled = fulfill(latest, {
+        providerOrderId: latest.providerOrderId || latest.providerRef || token,
+        providerRef: result.captureId || token,
+        providerPaymentId: result.captureId || null,
+        payerEmail: result.payerEmail || null,
+        payerName: result.payerName || null,
+      });
+      if (fulfilled.status !== 'paid') return res.redirect(`/order/${orderId}?error=verify`);
+      return res.redirect(`/order/${orderId}?new=1`);
+    } catch (err) {
+      // Transport/lookup failures are retryable; only provider-confirmed mismatches latch.
+      console.error('[paypal] capture verification failed:', err.message);
+      return res.redirect(`/order/${orderId}?error=capture`);
     }
-    fulfill(order, {
-      providerRef: result.captureId || token,
-      payerEmail: result.payerEmail || null,
-      payerName: result.payerName || null,
-    });
-    res.redirect(`/order/${order.id}?new=1`);
-  } catch (err) {
-    console.error('[paypal] capture failed:', err.message);
-    res.redirect(`/order/${order.id}?error=capture`);
-  }
+  });
 });
 
-app.get('/checkout/stripe/success', async (req, res) => {
+app.get('/checkout/stripe/success', (req, res) => {
   const orderId = String(req.query.order || '');
   const sessionId = String(req.query.session_id || '');
-  const dbx = db.load();
-  const order = dbx.orders.find((o) => o.id === orderId);
-  if (!order) return res.redirect('/?error=order-not-found');
-  try {
-    const session = await stripe.retrieveSession(sessionId);
-    if (session.payment_status === 'paid') {
-      fulfill(order, { providerRef: session.payment_intent || sessionId, payerEmail: session.customer_email || null });
-      return res.redirect(`/order/${order.id}?new=1`);
+  return withPaymentLock(orderId, async () => {
+    try {
+      const order = db.load().orders.find((o) => o.id === orderId);
+      if (!order) return res.redirect('/?error=order-not-found');
+      if (order.status === 'paid') return res.redirect(`/order/${order.id}`);
+      if (order.status !== 'pending' || order.paymentReview) return res.redirect(`/order/${order.id}?error=verify`);
+      const storedSessionId = order.providerSessionId || order.providerRef;
+      if (!storedSessionId || sessionId !== storedSessionId) return res.redirect(`/order/${orderId}?error=verify`);
+
+      const session = await stripe.retrieveSession(sessionId);
+      const latest = pendingOrder(orderId);
+      if (!latest) return res.redirect(`/order/${orderId}?error=verify`);
+      if ((latest.providerSessionId || latest.providerRef) !== sessionId) {
+        return res.redirect(`/order/${orderId}?error=verify`);
+      }
+      const mismatch = stripeSessionMismatch(latest, session, sessionId);
+      if (mismatch === 'payment_not_complete') return res.redirect(`/order/${orderId}?error=unpaid`);
+      if (mismatch) return rejectPayment(latest, 'stripe', mismatch, res);
+      const fulfilled = fulfill(latest, {
+        providerSessionId: latest.providerSessionId || latest.providerRef || session.id,
+        providerRef: session.payment_intent || session.id,
+        providerPaymentId: session.payment_intent || null,
+        payerEmail: session.customer_email || null,
+      });
+      if (fulfilled.status !== 'paid') return res.redirect(`/order/${orderId}?error=verify`);
+      return res.redirect(`/order/${orderId}?new=1`);
+    } catch (err) {
+      // Do not permanently latch an order because of a malformed ID or temporary provider failure.
+      console.error('[stripe] session verification failed:', err.message);
+      return res.redirect(`/order/${orderId}?error=verify`);
     }
-    res.redirect(`/order/${order.id}?error=unpaid`);
-  } catch (err) {
-    console.error('[stripe] verify failed:', err.message);
-    res.redirect(`/order/${order.id}?error=verify`);
-  }
+  });
 });
 
 app.get('/api/orders/:id', (req, res) => {
@@ -676,6 +847,7 @@ app.post('/api/admin/beats', requireAdmin, beatUpload, (req, res) => {
       stems: moveInto(beatId, files.stems?.[0], 'stems'),
       cover: moveInto(beatId, files.cover?.[0], 'cover'),
       published: String(body.published || 'true') !== 'false',
+      demo: String(body.demo || '') === 'true',
       exclusiveSold: false,
       plays: 0,
       sales: 0,
@@ -778,7 +950,7 @@ app.post('/api/admin/orders/:id/mark-paid', requireAdmin, (req, res) => {
   const dbx = db.load();
   const order = dbx.orders.find((o) => o.id === req.params.id);
   if (!order) return res.status(404).json({ error: 'Order not found' });
-  fulfill(order, { providerRef: order.providerRef || 'manual', note: 'Marked paid manually in the admin panel.' });
+  fulfill(order, { providerRef: order.providerRef || 'manual', note: 'Marked paid manually in the admin panel.' }, { allowReview: true });
   res.json({ order });
 });
 

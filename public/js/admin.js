@@ -203,7 +203,7 @@ async function loadOrders() {
       <td class="mono">${o.items.map((i) => `${esc(i.title)} · ${esc(i.tierName)}`).join('<br>')}</td>
       <td class="mono">${money(o.total)}</td>
       <td class="mono">${esc(o.provider || '')}</td>
-      <td><span class="status-pill ${o.status === 'paid' ? 'paid' : ''}">${esc(o.status)}</span></td>
+      <td><span class="status-pill ${o.status === 'paid' ? 'paid' : ''}">${esc(o.status)}</span>${o.paymentReview ? `<div class="mono" style="margin-top:4px;color:var(--danger)" title="${esc(o.paymentReview.provider)} · ${esc(o.paymentReview.flaggedAt)}">Review: ${esc(o.paymentReview.reason)}</div>` : ''}</td>
       <td class="mono">${new Date(o.createdAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: '2-digit' })}</td>
       <td><div class="row-actions">
         ${o.status === 'paid' ? '' : `<button class="btn small ghost" data-paid="${esc(o.id)}">Mark paid</button>`}

@@ -8,6 +8,9 @@
     "dev": "node --watch server.js",
     "seed:demo": "node scripts/seed-demo.js",
     "test:payments": "node scripts/test-payments.js",
+    "test:payment-integrity": "node scripts/test-payment-integrity.js",
+    "test:checkout-quote": "node scripts/test-checkout-quote.js",
+    "test:checkout-quote-browser": "node scripts/test-checkout-quote-browser.js",
     "test:smoke": "node scripts/smoke-test.js"
   },
   "keywords": [

@@ -5,9 +5,10 @@ const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
 const CART_KEY = 'sb_cart_v1';
 let CONFIG = null;
 let provider = null;
+let currentQuote = null;
 
-function money(n) {
-  const cur = CONFIG?.currency || 'USD';
+function money(n, currency) {
+  const cur = currency || CONFIG?.currency || 'USD';
   try {
     return new Intl.NumberFormat('en-US', { style: 'currency', currency: cur }).format(Number(n || 0));
   } catch {
@@ -41,7 +42,15 @@ async function boot() {
   }
   const cfgRes = await fetch('/api/config');
   CONFIG = await cfgRes.json();
-  renderSummary(cart);
+  const quoteRes = await fetch('/api/checkout/quote', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ items: cart.map((i) => ({ beatId: i.beatId, tier: i.tier })) }),
+  });
+  const quote = await quoteRes.json();
+  if (!quoteRes.ok) throw new Error(quote.error || 'Could not price your cart.');
+  currentQuote = quote;
+  renderSummary(currentQuote);
   renderPayMethods();
   const emailEl = document.getElementById('storeEmailLink');
   if (emailEl && CONFIG?.email) {
@@ -52,26 +61,16 @@ async function boot() {
   window.scrollTo(0, 0);
 }
 
-// Bundle 4: 4+ beats in the cart → 50% off the subtotal
-function cartDiscount(cart) {
-  const subtotal = cart.reduce((s, i) => s + Number(i.amount || 0), 0);
-  const isBundle = cart.length >= 4;
-  const discount = isBundle ? Math.round(subtotal * 0.5 * 100) / 100 : 0;
-  return { subtotal, isBundle, discount, total: Math.round((subtotal - discount) * 100) / 100 };
-}
-
-function renderSummary(cart) {
-  const d = cartDiscount(cart);
-  const discountRow = d.isBundle
-    ? `<div class="summary-line"><span>4-beat bundle — 50% off</span><span>−${money(d.discount)}</span></div>`
-    : '';
-  $('#summary').innerHTML = cart
+function renderSummary(quote) {
+  $('#summary').innerHTML = quote.items
     .map(
-      (i) => `<div class="summary-line"><span>${esc(i.title)}<br><span style="color:var(--muted);font-size:11px;letter-spacing:.08em;text-transform:uppercase">${esc(i.tierName)}</span></span><span>${money(i.amount)}</span></div>`
+      (i) => `<div class="summary-line"><span>${esc(i.title)}<br><span style="color:var(--muted);font-size:11px;letter-spacing:.08em;text-transform:uppercase">${esc(i.tierName)}</span></span><span>${money(i.amount, quote.currency)}</span></div>`
     )
-    .join('') + discountRow;
-  $('#total').textContent = money(d.total);
-  $('#payBtn').textContent = `Pay ${money(d.total)}`;
+    .join('');
+  const total = money(quote.total, quote.currency);
+  $('#total').textContent = total;
+  $('#payBtn').textContent = `Pay ${total}`;
+  $('#payBtn').disabled = false;
 }
 
 function renderPayMethods() {
@@ -143,6 +142,7 @@ $('#checkoutForm')?.addEventListener('submit', async (e) => {
 
   const cart = readCart();
   if (!cart.length) return fail('Your cart is empty.');
+  if (!currentQuote) return fail('Checkout quote is not ready. Refresh checkout and try again.');
 
   const btn = $('#payBtn');
   btn.disabled = true;
@@ -153,7 +153,7 @@ $('#checkoutForm')?.addEventListener('submit', async (e) => {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        items: cart.map((i) => ({ beatId: i.beatId, tier: i.tier })),
+        quoteId: currentQuote.quoteId,
         buyer: { name, email, country },
         provider,
       }),
@@ -165,7 +165,7 @@ $('#checkoutForm')?.addEventListener('submit', async (e) => {
   } catch (ex) {
     fail(ex.message);
     btn.disabled = false;
-    btn.textContent = `Pay ${money(cartDiscount(readCart()).total)}`;
+    btn.textContent = currentQuote ? `Pay ${money(currentQuote.total, currentQuote.currency)}` : 'Pay';
   }
 
   function fail(msg) {
@@ -174,4 +174,19 @@ $('#checkoutForm')?.addEventListener('submit', async (e) => {
   }
 });
 
-boot();
+function bootFailed(err) {
+  const message = err.message || 'Could not load checkout.';
+  $('#checkoutError').textContent = message;
+  const btn = $('#payBtn');
+  btn.disabled = true;
+  btn.textContent = 'Checkout unavailable';
+  toast(message, true);
+}
+
+const payBtn = $('#payBtn');
+if (payBtn) {
+  payBtn.disabled = true;
+  payBtn.textContent = 'Loading checkout…';
+}
+
+boot().catch(bootFailed);

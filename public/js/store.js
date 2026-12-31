@@ -171,20 +171,7 @@ function renderCart() {
       })
     );
   }
-  const subtotal = cart.reduce((s, i) => s + Number(i.amount || 0), 0);
-  // Bundle 4: 4+ beats → 50% off the subtotal
-  const isBundle = cart.length >= 4;
-  const discount = isBundle ? Math.round(subtotal * 0.5 * 100) / 100 : 0;
-  const total = Math.round((subtotal - discount) * 100) / 100;
-  const bl = $('#bundleLine');
-  if (bl) {
-    if (isBundle) {
-      bl.style.display = 'block';
-      bl.textContent = `4-beat bundle — 50% off (−${money(discount)})`;
-    } else {
-      bl.style.display = 'none';
-    }
-  }
+  const total = Math.round(cart.reduce((s, i) => s + Number(i.amount || 0), 0) * 100) / 100;
   const t = $('#cartTotal');
   if (t) t.textContent = money(total);
   const cb = $('#checkoutBtn');
@@ -299,6 +286,36 @@ function cheapestAvailableTier(beat) {
   });
 }
 
+function totalSalesLabel() {
+  const n = BEATS.reduce((s, b) => s + Number(b.sales || 0), 0);
+  return n > 0 ? `${n}+ beats licensed` : '';
+}
+function beatCountLabel() {
+  return `${BEATS.length} tracks on shelf`;
+}
+
+function renderPricing() {
+  const box = $('#pricingTable');
+  if (!box || !CONFIG) return;
+  const tiers = (CONFIG.tiers || []).filter((t) => !t.exclusive);
+  if (!tiers.length) { box.hidden = true; return; }
+  const popularKey = tiers[1]?.key || tiers[0].key;
+  box.innerHTML = tiers
+    .map((t) => {
+      const popular = t.key === popularKey;
+      return `<div class="pricing-card${popular ? ' popular' : ''}">
+        ${popular ? '<span class="pricing-flag">Most popular</span>' : ''}
+        <div class="pricing-tier">${esc(t.name)}</div>
+        <div class="pricing-price">${money(t.defaultPrice)}</div>
+        <ul class="pricing-terms">
+          ${t.terms.slice(0, 3).map((x) => `<li>${esc(x)}</li>`).join('')}
+        </ul>
+      </div>`;
+    })
+    .join('');
+  box.hidden = false;
+}
+
 function renderHero() {
   const box = $('#hero');
   if (!box) return;
@@ -324,6 +341,12 @@ function renderHero() {
           <button class="btn solid" data-license="${esc(beat.id)}">License from ${money(from)}</button>
           <button class="btn" data-play="${esc(beat.id)}">Preview</button>
         </div>
+        <div class="hero-trust">
+          <span class="trust-item">⚡ Instant download</span>
+          <span class="trust-item">🔒 Secure checkout</span>
+          <span class="trust-item">✅ Signed license included</span>
+        </div>
+        <div class="hero-stats">${[totalSalesLabel(), beatCountLabel()].filter(Boolean).join(' · ')}</div>
       </div>
     </div>
   </div>`;
@@ -418,6 +441,7 @@ function playBeat(id) {
     return;
   }
   current = beat;
+  if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
   queue = BEATS.filter((b) => b.preview);
   queueIndex = queue.findIndex((b) => b.id === beat.id);
   $('#playerTitle').textContent = beat.title;
@@ -482,11 +506,52 @@ $('#prevBtn')?.addEventListener('click', () => {
   playBeat(queue[queueIndex].id);
 });
 
-let muted = false;
+let vol = 1;
+let lastVol = 1;
+const volSlider = $('#volSlider');
+
+/* +15 dB loudness lift via Web Audio gain stage — playback defaults to full volume +15 dB,
+   slider stays as the user-level control. Element-only fallback if AudioContext is unavailable. */
+const BASE_GAIN = Math.pow(10, 15 / 20);
+let audioCtx = null;
+let gainNode = null;
+try {
+  const Ctx = window.AudioContext || window.webkitAudioContext;
+  if (Ctx) {
+    audioCtx = new Ctx();
+    const media = audioCtx.createMediaElementSource(audio);
+    gainNode = audioCtx.createGain();
+    media.connect(gainNode);
+    gainNode.connect(audioCtx.destination);
+  }
+} catch (e) { audioCtx = null; gainNode = null; }
+
+function applyVolume() {
+  if (gainNode) {
+    gainNode.gain.value = BASE_GAIN * vol;
+    audio.volume = 1;
+  } else {
+    audio.volume = vol;
+  }
+  audio.muted = vol <= 0;
+  $('#muteBtn').style.color = vol <= 0 ? 'var(--accent)' : '';
+  $('#muteBtn').setAttribute('aria-label', vol <= 0 ? 'Unmute' : 'Mute');
+  if (volSlider) volSlider.value = String(vol);
+}
+window.__volumeDebug = () => ({ gain: gainNode ? gainNode.gain.value : null, vol, audioVolume: audio.volume, audioMuted: audio.muted, ctxState: audioCtx ? audioCtx.state : null });
 $('#muteBtn')?.addEventListener('click', () => {
-  muted = !muted;
-  audio.muted = muted;
-  $('#muteBtn').style.color = muted ? 'var(--accent)' : '';
+  if (audio.muted || vol <= 0) {
+    vol = lastVol > 0 ? lastVol : 1;
+  } else {
+    lastVol = vol;
+    vol = 0;
+  }
+  applyVolume();
+});
+volSlider?.addEventListener('input', () => {
+  vol = Number(volSlider.value);
+  if (vol > 0) lastVol = vol;
+  applyVolume();
 });
 
 $('#playerLicense')?.addEventListener('click', () => {
@@ -610,9 +675,11 @@ async function boot() {
       $('#ytLink').hidden = false;
     }
     renderGenreChips();
+    renderPricing();
     renderGrid();
     renderHero();
     renderCart();
+    applyVolume();
   } catch (err) {
     console.error(err);
     toast('Could not load the catalog', true);

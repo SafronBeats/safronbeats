@@ -27,7 +27,7 @@ global.fetch = async (url, opts = {}) => {
       id: 'PP-ORDER-1',
       status: 'COMPLETED',
       payer: { email_address: 'buyer@example.com', name: { given_name: 'Test', surname: 'Buyer' } },
-      purchase_units: [{ payments: { captures: [{ id: 'CAPTURE-9', amount: { value: '99.95', currency_code: 'USD' } }] } }],
+      purchase_units: [{ reference_id: 'abc123', payments: { captures: [{ id: 'CAPTURE-9', status: 'COMPLETED', amount: { value: '99.95', currency_code: 'USD' } }] } }],
     });
   }
   if (url.includes('/v1/checkout/sessions')) {
@@ -82,7 +82,12 @@ const stripe = require('../lib/stripe');
   const capture = await paypal.captureOrder('PP-ORDER-1');
   ok('capture reports COMPLETED', capture.status === 'COMPLETED');
   ok('capture id parsed', capture.captureId === 'CAPTURE-9');
+  ok('capture status parsed', capture.captureStatus === 'COMPLETED');
+  ok('capture reference parsed', capture.referenceId === 'abc123');
   ok('payer email parsed', capture.payerEmail === 'buyer@example.com');
+  const captureCall = calls.find((c) => c.url.includes('/capture'));
+  ok('capture requests full representation', captureCall.opts.headers.Prefer === 'return=representation');
+  ok('capture idempotency key set', captureCall.opts.headers['PayPal-Request-Id'] === 'capture-PP-ORDER-1');
 
   const session = await stripe.createSession({
     items: [

@@ -6,7 +6,7 @@
 <title>SAFRON BEATS — Underground Hip Hop Instrumentals</title>
 <meta name="description" content="Underground hip hop instrumentals out of Calgary, Alberta. Dusty samples, hard drums, no borrowed loops. Lease it, take the stems, wreck the record.">
 <meta name="theme-color" content="#0b0a09">
-<link rel="stylesheet" href="/css/app.css">
+<link rel="stylesheet" href="/css/app.css?v=2">
 <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
 </head>
 <body>
@@ -44,6 +44,19 @@
         allow="autoplay"
         style="width:100%;border:0;height:0;display:block;border-radius:10px;overflow:hidden"
       ></iframe>
+    </div>
+  </section>
+
+  <!-- pricing -->
+  <section class="pricing" id="pricing" aria-label="Licensing tiers">
+    <div class="wrap">
+      <div class="pricing-head">
+        <div class="eyebrow">Licensing</div>
+        <h2>Every beat, every tier — pick your fit.</h2>
+        <p>Non-exclusive leases. No caps at Unlimited. Instant download, stems and signed license with every purchase.</p>
+      </div>
+      <div id="pricingTable" class="pricing-table"></div>
+      <p class="pricing-foot">Per-beat prices vary — each beat shows its exact price. <a href="/licensing">Read the full terms →</a></p>
     </div>
   </section>
 
@@ -136,7 +149,6 @@
   </div>
   <div class="drawer-body" id="cartBody"></div>
   <div class="drawer-foot">
-    <div id="bundleLine" style="display:none;margin:0 0 10px;font-size:12px;letter-spacing:0.1em;text-transform:uppercase;color:var(--accent)"></div>
     <div class="totals"><span>Total</span><strong id="cartTotal">$0.00</strong></div>
     <a class="btn solid block" id="checkoutBtn" href="/checkout">Checkout</a>
     <p class="hint" style="margin:10px 0 0">Secure checkout · instant download · license included</p>
@@ -197,6 +209,8 @@
       <button class="icon-btn" id="muteBtn" aria-label="Mute">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9H4z"/><path d="M17 9a4 4 0 0 1 0 6"/></svg>
       </button>
+      <input type="range" class="vol-slider" id="volSlider" min="0" max="1" step="0.05" value="1" aria-label="Volume">
+      <span class="player-gain" title="+15 dB loudness lift">+15dB</span>
     </div>
     <div class="player-buy">
       <button class="btn small" id="playerLicense">Licenses</button>
@@ -207,7 +221,7 @@
 <div class="toasts" id="toasts" aria-live="polite"></div>
 <audio id="audio" preload="metadata"></audio>
 
-<script src="/js/store.js"></script>
+<script src="/js/store.js?v=5"></script>
 <script>
 // Listen band: size the iframe to its content once it loads (the embed page reports its height).
 (function () {
