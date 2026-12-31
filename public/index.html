@@ -6,7 +6,10 @@
 <title>SAFRON BEATS — Underground Hip Hop Instrumentals</title>
 <meta name="description" content="Underground hip hop instrumentals out of Calgary, Alberta. Dusty samples, hard drums, no borrowed loops. Lease it, take the stems, wreck the record.">
 <meta name="theme-color" content="#0b0a09">
+<link rel="preload" href="/assets/fonts/barlow-condensed-800.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/assets/fonts/archivo-var.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/css/app.css?v=2">
+<link rel="stylesheet" href="/css/art-direction.css">
 <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
 </head>
 <body>
@@ -31,18 +34,99 @@
 </header>
 
 <main>
-  <h1 class="sr-only">SAFRON BEATS — underground hip hop instrumentals for lease</h1>
+  <section class="session-hero" aria-labelledby="session-title">
+    <div class="session-media" aria-hidden="true">
+      <picture class="session-poster">
+        <source media="(max-width: 700px)" srcset="/assets/hero/safron-amber-room-mobile.webp">
+        <img src="/assets/hero/safron-amber-room.webp" alt="" width="1280" height="720" fetchpriority="high">
+      </picture>
+      <video class="session-film" data-ambient-video muted loop playsinline preload="none" aria-hidden="true" tabindex="-1">
+        <source src="/assets/hero/safron-amber-room.webm" type="video/webm">
+      </video>
+    </div>
+    <div class="session-shade" aria-hidden="true"></div>
+    <div class="wrap session-hero-in">
+      <div class="session-copy">
+        <div class="session-kicker"><span class="session-live-dot" aria-hidden="true"></span>Calgary, Alberta · Underground hip-hop instrumentals</div>
+        <h1 class="session-title" id="session-title">
+          <span class="title-line">Dusty samples.</span>
+          <span class="title-line">Hard drums.</span>
+          <span class="title-line title-accent">No borrowed loops.</span>
+        </h1>
+        <p class="session-lede">Lease the record, take the stems, and make it yours. Every purchase includes instant delivery and a signed license.</p>
+        <div class="session-actions">
+          <a class="btn accent" href="#catalog">Browse the catalog</a>
+          <a class="btn" href="#listen">Enter the listening room</a>
+        </div>
+        <div class="session-proof" aria-label="Purchase benefits">
+          <span>Instant download</span>
+          <span>Signed license</span>
+          <span>No loop packs</span>
+        </div>
+      </div>
+      <div class="session-art" aria-hidden="true">
+        <svg class="session-record" viewBox="0 0 600 600">
+          <defs>
+            <radialGradient id="sessionVinyl" cx="38%" cy="32%" r="72%">
+              <stop offset="0" stop-color="#2b2723"/>
+              <stop offset="0.45" stop-color="#121110"/>
+              <stop offset="1" stop-color="#050505"/>
+            </radialGradient>
+            <linearGradient id="sessionLabel" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0" stop-color="#ffc86a"/>
+              <stop offset="0.52" stop-color="#e5a23c"/>
+              <stop offset="1" stop-color="#9b641c"/>
+            </linearGradient>
+          </defs>
+          <g class="record-rotor">
+            <circle cx="300" cy="300" r="258" fill="#050505" stroke="#3b332a" stroke-width="2"/>
+            <circle cx="300" cy="300" r="248" fill="url(#sessionVinyl)"/>
+            <g fill="none" stroke="#f1e9d8" stroke-opacity="0.12">
+              <circle cx="300" cy="300" r="232"/><circle cx="300" cy="300" r="220"/>
+              <circle cx="300" cy="300" r="208"/><circle cx="300" cy="300" r="196"/>
+              <circle cx="300" cy="300" r="184"/><circle cx="300" cy="300" r="172"/>
+              <circle cx="300" cy="300" r="160"/><circle cx="300" cy="300" r="148"/>
+              <circle cx="300" cy="300" r="136"/><circle cx="300" cy="300" r="124"/>
+            </g>
+            <circle cx="300" cy="300" r="102" fill="url(#sessionLabel)"/>
+            <circle cx="300" cy="300" r="92" fill="none" stroke="#120d05" stroke-opacity="0.35"/>
+            <g fill="#120d05" text-anchor="middle" font-family="Arial, sans-serif" font-weight="700">
+              <text x="300" y="266" font-size="18" letter-spacing="4">SAFRON</text>
+              <text x="300" y="290" font-size="18" letter-spacing="4">BEATS</text>
+              <text x="300" y="326" font-size="15" letter-spacing="2">SB—033</text>
+              <text x="300" y="346" font-size="8" letter-spacing="2">CALGARY · 33⅓</text>
+            </g>
+            <circle cx="300" cy="300" r="12" fill="#0b0a09"/>
+            <circle cx="300" cy="300" r="4" fill="#ffc86a"/>
+          </g>
+          <circle cx="300" cy="300" r="264" fill="none" stroke="#e5a23c" stroke-opacity="0.18"/>
+        </svg>
+        <svg class="session-waveform" viewBox="0 0 600 80" preserveAspectRatio="none">
+          <path d="M0 40v12 M14 40V22 M28 40V54 M42 40V12 M56 40V62 M70 40V28 M84 40V48 M98 40V18 M112 40V58 M126 40V32 M140 40V8 M154 40V66 M168 40V24 M182 40V50 M196 40V16 M210 40V60 M224 40V30 M238 40V46 M252 40V14 M266 40V64 M280 40V26 M294 40V52 M308 40V20 M322 40V58 M336 40V34 M350 40V10 M364 40V62 M378 40V24 M392 40V48 M406 40V16 M420 40V56 M434 40V30 M448 40V66 M462 40V22 M476 40V50 M490 40V12 M504 40V60 M518 40V28 M532 40V46 M546 40V18 M560 40V54 M574 40V34 M588 40V42" fill="none" stroke="#e5a23c" stroke-width="4" stroke-linecap="round"/>
+        </svg>
+        <div class="session-stamp"><span>SB—033</span><span>Stereo</span><span>33⅓ RPM</span></div>
+      </div>
+    </div>
+    <div class="session-side-label" aria-hidden="true">Analog sessions / Calgary, Alberta</div>
+  </section>
 
-  <!-- listening room band (first thing customers see) -->
-  <section class="listen-band" aria-label="Beat previews">
+  <!-- listening room band -->
+  <section class="listen-band" id="listen" aria-label="Beat previews">
     <div class="wrap">
+      <div class="listen-head">
+        <div>
+          <div class="eyebrow">The listening room</div>
+          <h2>Hear it before you lease it.</h2>
+        </div>
+        <p>Drop the needle. Every preview runs through the same warm, worn room—no autoplay, no noise until you ask for it.</p>
+      </div>
       <iframe
         id="listenFrame"
         src="/player?embed=1"
         title="Beat previews — the record player"
         loading="lazy"
         allow="autoplay"
-        style="width:100%;border:0;height:0;display:block;border-radius:10px;overflow:hidden"
+        style="width:100%;border:0;height:640px;display:block;border-radius:4px;overflow:hidden"
       ></iframe>
     </div>
   </section>
@@ -64,6 +148,8 @@
   <section class="catalog" id="catalog">
     <div class="wrap">
       <div class="catalog-head">
+        <div class="eyebrow">The catalog</div>
+        <h2>Fresh from the room.</h2>
         <div class="catalog-count" id="catalogCount"></div>
         <a class="compare-tiers" href="/licensing">Not sure which tier fits? Compare the tiers — files, caps, prices →</a>
       </div>
@@ -96,7 +182,7 @@
   </section>
 
   <!-- contact -->
-  <section id="contact" style="padding:48px 0 40px">
+  <section id="contact" class="contact-band" style="padding:48px 0 40px">
     <div class="wrap">
       <hr class="rule">
       <div style="display:flex;justify-content:space-between;gap:30px;flex-wrap:wrap;align-items:end;padding-top:28px">
@@ -235,5 +321,6 @@
   });
 })();
 </script>
+<script src="/js/ambient.js"></script>
 </body>
 </html>
