@@ -13,6 +13,7 @@ const licenses = require('./lib/licenses');
 const paypal = require('./lib/paypal');
 const stripe = require('./lib/stripe');
 const { MAX_QUOTE_ITEMS, createQuoteStore, publicQuote } = require('./lib/checkout-quotes');
+const { MediaOptimizer, COVER_WIDTHS } = require('./lib/media-optimizer');
 
 const ROOT = __dirname;
 const PUBLIC_DIR = path.join(ROOT, 'public');
@@ -22,6 +23,8 @@ const TMP_DIR = path.join(UPLOAD_DIR, 'tmp');
 for (const d of [UPLOAD_DIR, TMP_DIR]) {
   if (!fs.existsSync(d)) fs.mkdirSync(d, { recursive: true });
 }
+
+const mediaOptimizer = new MediaOptimizer(UPLOAD_DIR);
 
 const STORE = {
   name: process.env.STORE_NAME || 'SAFRON BEATS',
@@ -151,8 +154,9 @@ function publicBeat(b, { includeUnpublished = false } = {}) {
     description: b.description || '',
     duration: b.duration || null,
     format: b.format || '',
-    cover: b.cover ? `/media/cover/${b.id}` : null,
-    preview: b.mp3 ? `/media/preview/${b.id}` : null,
+    cover: b.cover ? `/media/cover/${b.id}?v=${encodeURIComponent(mediaOptimizer.version(b.cover))}` : null,
+    coverOptimize: b.cover ? extOf(b.cover) !== '.gif' : false,
+    preview: b.mp3 ? `/media/preview/${b.id}?v=${encodeURIComponent(mediaOptimizer.version(b.mp3))}` : null,
     has: { mp3: !!b.mp3, wav: !!b.wav, stems: !!b.stems, archive: !!b.stems },
     prices,
     price: kind === 'beat' ? null : single,
@@ -224,6 +228,7 @@ function moveInto(beatId, tmpFile, kind) {
   const ext = extOf(tmpFile.originalname) || '.bin';
   const dest = path.join(dir, `${kind}${ext}`);
   fs.renameSync(tmpFile.path, dest);
+  if (kind === 'cover' || kind === 'preview') mediaOptimizer.cleanupBeat(beatId);
   return path.relative(UPLOAD_DIR, dest).split(path.sep).join('/');
 }
 
@@ -239,6 +244,7 @@ function cleanupTmp(files) {
 }
 
 function removeBeatFiles(beat) {
+  mediaOptimizer.cleanupBeat(beat.id);
   const dir = path.join(UPLOAD_DIR, beat.id);
   try {
     if (fs.existsSync(dir)) fs.rmSync(dir, { recursive: true, force: true });
@@ -275,20 +281,59 @@ app.get('/api/beats/:slug', (req, res) => {
   res.json({ beat: pub });
 });
 
-app.get('/media/preview/:id', (req, res) => {
+app.post('/api/beats/:id/play', (req, res) => {
+  const dbx = db.load();
+  const beat = dbx.beats.find((b) => b.id === req.params.id && b.published);
+  if (!beat) return res.status(404).json({ error: 'Beat not found' });
+  beat.plays = (beat.plays || 0) + 1;
+  db.save();
+  res.json({ plays: beat.plays });
+});
+
+app.get('/media/preview/:id', async (req, res) => {
   const dbx = db.load();
   const beat = dbx.beats.find((b) => b.id === req.params.id);
   if (!beat || !beat.mp3) return res.status(404).end();
-  beat.plays = (beat.plays || 0) + 1;
-  db.save();
-  res.sendFile(path.join(UPLOAD_DIR, beat.mp3));
+  const original = path.join(UPLOAD_DIR, beat.mp3);
+  const version = mediaOptimizer.version(beat.mp3);
+  try {
+    const optimized = await mediaOptimizer.preview(beat.id, beat.mp3);
+    res.setHeader('X-Media-Optimized', optimized.optimized ? 'mp3-128k' : 'original');
+    mediaOptimizer.cacheControl(res, req.query.v, version);
+    return res.sendFile(optimized.filePath);
+  } catch (err) {
+    console.warn(`[media] preview optimization failed for ${beat.id}; using original: ${err.message}`);
+    res.setHeader('X-Media-Optimized', 'original');
+    mediaOptimizer.cacheControl(res, req.query.v, version);
+    return res.sendFile(original);
+  }
 });
 
-app.get('/media/cover/:id', (req, res) => {
+app.get('/media/cover/:id', async (req, res) => {
   const dbx = db.load();
   const beat = dbx.beats.find((b) => b.id === req.params.id);
   if (!beat || !beat.cover) return res.redirect(`/assets/cover-fallback.svg`);
-  res.sendFile(path.join(UPLOAD_DIR, beat.cover));
+  const original = path.join(UPLOAD_DIR, beat.cover);
+  const version = mediaOptimizer.version(beat.cover);
+  const width = Number(req.query.width || 0);
+  const format = String(req.query.format || '');
+  if ((width && !COVER_WIDTHS.has(width)) || (format && format !== 'webp') || (width && !format) || (format && !width)) {
+    return res.status(400).json({ error: 'Unsupported cover transformation.' });
+  }
+  if (width && format === 'webp' && extOf(beat.cover) !== '.gif') {
+    try {
+      const optimized = await mediaOptimizer.cover(beat.id, beat.cover, width);
+      res.setHeader('X-Media-Optimized', optimized.optimized ? `webp-${width}` : 'original');
+      mediaOptimizer.cacheControl(res, req.query.v, version);
+      return res.sendFile(optimized.filePath);
+    } catch (err) {
+      console.warn(`[media] cover optimization failed for ${beat.id}; using original: ${err.message}`);
+      res.setHeader('X-Media-Optimized', 'original');
+    }
+  }
+  if (!res.hasHeader('X-Media-Optimized')) res.setHeader('X-Media-Optimized', 'original');
+  mediaOptimizer.cacheControl(res, req.query.v, version);
+  return res.sendFile(original);
 });
 
 /* ------------------------------------------------------------------ */
@@ -1030,3 +1075,20 @@ app.listen(PORT, () => {
   }
   console.log('');
 });
+
+// Optional opt-in prewarm; on-demand encoding is the default so startup CPU
+// never competes with storefront or checkout requests.
+if (process.env.MEDIA_PREWARM === '1') {
+  setTimeout(() => {
+    const beats = db.load().beats.filter((beat) => beat.published && beat.mp3);
+    (async () => {
+      for (const beat of beats) {
+        try {
+          await mediaOptimizer.preview(beat.id, beat.mp3);
+        } catch (err) {
+          console.warn(`[media] preview prewarm failed for ${beat.id}: ${err.message}`);
+        }
+      }
+    })();
+  }, 1500);
+}

@@ -13,7 +13,7 @@ const reduce = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motio
 // ── Parent-page command channel (the homepage beats grid) ──
 // The homepage posts { type: 'hifiwalnut:play-beat', id } (slug or id) when a beat
 // card is clicked; the record player answers with { type: 'hifiwalnut:state', playing, beat }
-// so the parent can keep the card marked. The autoplay is kept (not paused).
+// so the parent can keep the card marked. Audio loads only after an explicit play.
 let pendingPlayBeat = null;
 function playBeatRequest(slugOrId) {
   const i = BEATS.findIndex(b => b.slug === slugOrId || b.id === slugOrId);
@@ -154,7 +154,7 @@ function beatDur(i) {
   return 30;
 }
 function coverHtml(b, cls) {
-  if (b.cover) return '<span class="art"><img src="' + b.cover + '" alt="" loading="lazy"></span>';
+  if (b.cover) return '<span class="art">' + SBMedia.coverPicture(b, '', { widths: [128, 256, 480], sizes: '140px', width: 280 }) + '</span>';
   const g = 'gen-' + (hashStr(b.title) % 6);
   return '<span class="art ' + g + '"><span class="t">' + escapeHtml(b.title) + '</span></span>';
 }
@@ -229,8 +229,13 @@ function applyBeat() {
   $('liner').textContent = b.description || 'Lease this instrumental for your project — preview is the tagged MP3; the lease delivers clean WAV, stems and the archive.';
   $('coverT').textContent = b.title;
   const coverImg = $('coverImg');
-  if (b.cover) { coverImg.src = b.cover; coverImg.hidden = false; coverImg.alt = b.title + ' cover art'; }
-  else { coverImg.removeAttribute('src'); coverImg.hidden = true; }
+  const coverSource = $('coverSource');
+  if (b.cover) {
+    const srcset = SBMedia.coverSrcset(b, [480, 768, 1024]);
+    if (srcset) { coverSource.srcset = srcset; coverSource.sizes = '(max-width: 700px) 72vw, 420px'; }
+    else coverSource.removeAttribute('srcset');
+    coverImg.src = b.cover; coverImg.hidden = false; coverImg.alt = b.title + ' cover art';
+  } else { coverSource.removeAttribute('srcset'); coverImg.removeAttribute('src'); coverImg.hidden = true; }
   $('cover').className = 'art' + (b.cover ? '' : ' gen-' + (hashStr(b.title) % 6));
   // vinyl label
   $('labTitle').textContent = b.title.length > 22 ? b.title.slice(0, 21) + '…' : b.title;
@@ -270,6 +275,8 @@ async function play() {
   const b = BEATS[beatIdx];
   if (audioEl.src !== new URL(b.preview, location.href).href) {
     audioEl.src = b.preview;
+    // The click explicitly starts loading, but audible playback waits for the needle.
+    audioEl.load();
   }
   const frac = audioEl.duration ? (audioEl.currentTime || 0) / audioEl.duration : 0;
   const target = angleForRadius(radiusAt(frac));
@@ -281,7 +288,11 @@ async function play() {
   await tweenArm({ lift: 0 }, 0.42);
   arm.follow = true;
   if (ok && actx) { needleThump(true); }
-  try { await audioEl.play(); } catch (e) { /* autoplay policy: user gesture already given via click */ }
+  try { await audioEl.play(); } catch (e) {
+    playing = false; motorOn = false; busy = false; setPlayUI(false);
+    $('liner').textContent = 'Preview could not start. Tap play to retry.';
+    return;
+  }
   playing = true; busy = false;
   setPlayUI(true);
 }
@@ -333,7 +344,10 @@ async function gotoBeat(i) {
     await tweenArm({ lift: 0 }, 0.35);
     arm.follow = true;
     if (actx) needleThump(true);
-    try { await audioEl.play(); } catch (e) {}
+    try { await audioEl.play(); } catch (e) {
+      playing = false; motorOn = false; setPlayUI(false);
+      $('liner').textContent = 'Preview could not start. Tap play to retry.';
+    }
     busy = false;
   } else {
     beatIdx = i; applyBeat();
@@ -458,6 +472,20 @@ document.addEventListener('keydown', e => {
   }
 });
 
+audioEl.addEventListener('play', () => {
+  playing = true; motorOn = true; setPlayUI(true);
+});
+audioEl.addEventListener('playing', () => {
+  if (BEATS[beatIdx]) SBMedia.recordPlay(BEATS[beatIdx].id);
+});
+audioEl.addEventListener('pause', () => {
+  if (busy) return;
+  playing = false; motorOn = false; setPlayUI(false);
+});
+audioEl.addEventListener('error', () => {
+  playing = false; motorOn = false; busy = false; setPlayUI(false);
+  $('liner').textContent = 'Preview could not be loaded. Tap play to retry.';
+});
 audioEl.addEventListener('ended', async () => {
   playing = false;
   motorOn = false; setPlayUI(false);
@@ -533,33 +561,8 @@ window.addEventListener('resize', () => { updateProgress(true); });
 setVol(vol);
 setPlayUI(false);
 drawArm();
-loadBeats().then(async () => {
-  // Embedded on the storefront: queue the most current beat and try to start it.
-  // Autoplay succeeds once the page has user activation (Chrome propagates it to
-  // iframes carrying allow="autoplay"). If blocked, probe first WITHOUT animating:
-  // the beat stays queued with the needle at rest, and one click on the deck starts
-  // everything from there.
-  if (document.documentElement.classList.contains('embed') && BEATS.length) {
-    ensureAudio();
-    audioEl.src = BEATS[beatIdx].preview;
-    try {
-      await audioEl.play();
-      // autoplay granted — run the full needle-drop choreography
-      playing = true;
-      const frac = audioEl.duration ? (audioEl.currentTime || 0) / audioEl.duration : 0;
-      const target = angleForRadius(radiusAt(frac));
-      if (arm.lift < 0.95) await tweenArm({ lift: 1 }, 0.28);
-      await tweenArm({ angle: target }, 1.2);
-      await tweenArm({ lift: 0 }, 0.42);
-      arm.follow = true;
-      motorOn = true; setPlayUI(true);
-      needleThump(true);
-    } catch (e) {
-      // blocked: stay queued at rest; update UI so the beat shows as ready
-      setPlayUI(false);
-    }
-  }
-});
+// Metadata and cover art may render, but audio is fetched only after an explicit play.
+loadBeats();
 raf = requestAnimationFrame(frame);
 
 /* ================= playlist toggle ================= */

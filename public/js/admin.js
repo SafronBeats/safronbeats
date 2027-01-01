@@ -146,7 +146,7 @@ async function loadBeats() {
   tbody.innerHTML = BEATS.map((b) => {
     const from = Math.min(...Object.values(b.prices || {}).filter((n) => n > 0), Infinity);
     const art = b.cover
-      ? `<img src="${esc(b.cover)}" alt="" style="width:100%;height:100%;object-fit:cover">`
+      ? SBMedia.coverPicture(b, '', { widths: [128, 256], sizes: '34px', width: 68, className: 'admin-cover' })
       : `<div class="art-type" style="--art-bg:#d9c8a4;color:#2a2118;font-size:7px;padding:2px">${esc((b.title || '').slice(0, 12))}</div>`;
     return `<tr>
       <td><div style="display:flex;gap:10px;align-items:center"><div class="mini-art">${art}</div><div><strong>${esc(b.title)}</strong><div class="mono" style="margin-top:2px">${esc(b.kind || 'beat')} · ${esc(b.slug)}</div></div></div></td>

@@ -11,7 +11,8 @@
     "test:payment-integrity": "node scripts/test-payment-integrity.js",
     "test:checkout-quote": "node scripts/test-checkout-quote.js",
     "test:checkout-quote-browser": "node scripts/test-checkout-quote-browser.js",
-    "test:smoke": "node scripts/smoke-test.js"
+    "test:smoke": "node scripts/smoke-test.js",
+    "test:media": "node scripts/test-media-optimization.js"
   },
   "keywords": [
     "beats",
@@ -19,12 +20,14 @@
     "licensing"
   ],
   "engines": {
-    "node": ">=18"
+    "node": ">=20.9.0"
   },
   "type": "commonjs",
   "dependencies": {
     "dotenv": "^16.6.1",
     "express": "^4.22.3",
-    "multer": "^1.4.5-lts.1"
+    "ffmpeg-static": "^5.3.0",
+    "multer": "^1.4.5-lts.1",
+    "sharp": "^0.35.6"
   }
 }

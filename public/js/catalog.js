@@ -21,6 +21,8 @@
   let ITEMS = [];
   const audio = new Audio();
   let playingId = null;
+  audio.preload = 'none';
+  audio.addEventListener('playing', () => { if (playingId) SBMedia.recordPlay(playingId); });
 
   function esc(s) {
     return String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -39,7 +41,7 @@
     return h;
   }
   function artHTML(item) {
-    if (item.cover) return `<img src="${esc(item.cover)}" alt="${esc(item.title)} cover art" loading="lazy">`;
+    if (item.cover) return SBMedia.coverPicture(item, `${item.title} cover art`);
     const [bg, ink] = ART_PALETTE[hash(item.id || item.title) % ART_PALETTE.length];
     return `<div class="art-type" style="--art-bg:${bg};color:${ink}">${esc(item.title)}<small>SAFRON BEATS</small></div>`;
   }
@@ -88,6 +90,7 @@
       tierName: NOUN,
       amount: item.price,
       cover: item.cover || null,
+      coverOptimize: item.coverOptimize !== false,
     });
     writeCart(cart);
     toast('Added — ' + item.title);
@@ -107,7 +110,7 @@
           (i, idx) => `<div class="cart-line">
           <div class="cart-line-art">${
             i.cover
-              ? `<img src="${esc(i.cover)}" alt="">`
+              ? SBMedia.coverPicture(i, '', { widths: [128, 256], sizes: '54px', width: 108 })
               : `<div class="art-type compact" style="--art-bg:#d9c8a4;color:#2a2118"><span class="art-mono">${esc(
                   i.title.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join(' ')
                 )}</span></div>`

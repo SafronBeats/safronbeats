@@ -303,7 +303,7 @@
     <aside class="panel" id="playerPanel" aria-label="Now playing">
       <div class="np"><span>Now playing</span><span id="npRight">the catalogue · 33⅓</span></div>
       <div class="album">
-        <div class="art" id="cover"><img id="coverImg" alt="" hidden><span class="t" id="coverT">—</span></div>
+        <div class="art" id="cover"><picture class="sb-cover"><source id="coverSource" type="image/webp"><img id="coverImg" alt="" width="1200" height="1200" decoding="async" hidden></picture><span class="t" id="coverT">—</span></div>
         <div class="meta">
           <p class="artist" id="beatMeta">—</p>
           <h2 id="beatTitle">—</h2>
@@ -339,13 +339,14 @@
 
 <!-- Floating dust: a looping WebM rendered with EffectCraft (source: public/assets/dust-animation.ecproj). Hidden when the user prefers reduced motion; CSS motes are the fallback if the WebM can't play. -->
 <video class="dust-field" id="dustField" src="/assets/dust.webm" autoplay muted loop playsinline preload="auto" aria-hidden="true"></video>
-<audio id="audioEl" preload="auto" crossorigin="anonymous"></audio>
+<audio id="audioEl" preload="none" crossorigin="anonymous"></audio>
 <script>
 // Embed mode: ?embed=1 hides the header + fine print and compacts the layout for iframing.
 if (new URLSearchParams(location.search).get('embed') === '1') {
   document.documentElement.classList.add('embed');
 }
 </script>
+<script src="/js/media.js"></script>
 <script src="/js/player.js"></script>
 </body>
 </html>

@@ -47,7 +47,11 @@ function hash(str) {
 }
 
 function artHTML(beat, { compact = 0 } = {}) {
-  if (beat.cover) return `<img src="${esc(beat.cover)}" alt="${esc(beat.title)} cover art" loading="lazy">`;
+  if (beat.cover) {
+    return compact
+      ? SBMedia.coverPicture(beat, `${beat.title} cover art`, { widths: [128, 256, 480], sizes: compact === 1 ? '48px' : '96px', width: 256 })
+      : SBMedia.coverPicture(beat, `${beat.title} cover art`);
+  }
   const [bg, ink] = ART_PALETTE[hash(beat.id || beat.slug || beat.title) % ART_PALETTE.length];
   const title = String(beat.title || 'Untitled');
   if (compact) {
@@ -115,6 +119,7 @@ function addToCart(beat, tierKey, tierName, amount) {
       tierName,
       amount,
       cover: beat.cover || null,
+      coverOptimize: beat.coverOptimize !== false,
     });
     writeCart(cart);
     toast(`Added — ${beat.title} (${tierName}). Open the cart when you're ready.`);
@@ -146,7 +151,7 @@ function renderCart() {
         (i, idx) => `<div class="cart-line">
           <div class="cart-line-art">${
             i.cover
-              ? `<img src="${esc(i.cover)}" alt="">`
+              ? SBMedia.coverPicture(i, '', { widths: [128, 256], sizes: '54px', width: 108 })
               : `<div class="art-type compact" style="--art-bg:#d9c8a4;color:#2a2118"><span class="art-mono">${esc(
                   i.title.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join(' ')
                 )}</span></div>`
@@ -427,7 +432,7 @@ function playBeat(id) {
   const frame = document.getElementById('listenFrame');
   if (frame && frame.contentWindow) {
     if (audio && !audio.paused) audio.pause();
-    recordCurrent = beat; recordPlaying = true;
+    recordCurrent = beat; recordPlaying = false;
     current = beat;
     frame.contentWindow.postMessage({ type: 'hifiwalnut:play-beat', id: beat.slug || beat.id }, location.origin);
     syncPlayingStates();
@@ -473,6 +478,9 @@ $('#playBtn')?.addEventListener('click', () => {
 
 audio?.addEventListener('pause', syncPlayingStates);
 audio?.addEventListener('play', syncPlayingStates);
+audio?.addEventListener('playing', () => {
+  if (current) SBMedia.recordPlay(current.id);
+});
 audio?.addEventListener('timeupdate', () => {
   const d = audio.duration || 0;
   const pct = d ? (audio.currentTime / d) * 100 : 0;
