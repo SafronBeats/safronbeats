@@ -12,7 +12,9 @@
     "test:checkout-quote": "node scripts/test-checkout-quote.js",
     "test:checkout-quote-browser": "node scripts/test-checkout-quote-browser.js",
     "test:smoke": "node scripts/smoke-test.js",
-    "test:media": "node scripts/test-media-optimization.js"
+    "test:media": "node scripts/test-media-optimization.js",
+    "test:mobile-polish": "node scripts/test-mobile-polish.js",
+    "test:kit-one-shots": "node scripts/test-kit-one-shots.js"
   },
   "keywords": [
     "beats",

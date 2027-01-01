@@ -46,24 +46,31 @@ function hash(str) {
   return h;
 }
 
-function artHTML(beat, { compact = 0 } = {}) {
+function artHTML(beat, { compact = 0, catalog = false } = {}) {
   if (beat.cover) {
-    return compact
-      ? SBMedia.coverPicture(beat, `${beat.title} cover art`, { widths: [128, 256, 480], sizes: compact === 1 ? '48px' : '96px', width: 256 })
-      : SBMedia.coverPicture(beat, `${beat.title} cover art`);
+    if (compact) {
+      return SBMedia.coverPicture(beat, `${beat.title} cover art`, { widths: [128, 256, 480], sizes: compact === 1 ? '48px' : '96px', width: 256 });
+    }
+    const options = catalog ? {
+      widths: [128, 256, 480, 768, 1024, 1400],
+      sizes: '(max-width: 560px) 104px, (max-width: 1100px) calc(50vw - 60px), 420px',
+    } : {};
+    return SBMedia.coverPicture(beat, `${beat.title} cover art`, options);
   }
   const [bg, ink] = ART_PALETTE[hash(beat.id || beat.slug || beat.title) % ART_PALETTE.length];
   const title = String(beat.title || 'Untitled');
+  const initials = (limit) => title
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, limit)
+    .map((w) => w[0])
+    .join(' ');
   if (compact) {
-    const initials = title
-      .split(/\s+/)
-      .filter(Boolean)
-      .slice(0, compact > 1 ? 3 : 2)
-      .map((w) => w[0])
-      .join(' ');
-    return `<div class="art-type compact" style="--art-bg:${bg};color:${ink}"><span class="art-mono">${esc(initials)}</span></div>`;
+    return `<div class="art-type compact" style="--art-bg:${bg};color:${ink}"><span class="art-mono">${esc(initials(compact > 1 ? 3 : 2))}</span></div>`;
   }
-  return `<div class="art-type" style="--art-bg:${bg};color:${ink}">${esc(title)}<small>SAFRON BEATS</small></div>`;
+  const full = `<div class="art-type${catalog ? ' catalog-art-full' : ''}" style="--art-bg:${bg};color:${ink}">${esc(title)}<small>SAFRON BEATS</small></div>`;
+  if (!catalog) return full;
+  return `${full}<div class="art-type compact catalog-art-compact" style="--art-bg:${bg};color:${ink}"><span class="art-mono">${esc(initials(3))}</span></div>`;
 }
 
 function fmtTime(sec) {
@@ -209,7 +216,7 @@ function beatCard(beat) {
   const tags = (beat.tags || []).slice(0, 3);
   return `<article class="beat" data-id="${esc(beat.id)}" data-genre="${esc(beat.genre || '')}" data-title="${esc(beat.title)}" data-tags="${esc((beat.tags || []).join(' '))}" data-bpm="${beat.bpm || 0}" data-price="${Number.isFinite(from) ? from : 0}">
     <div class="beat-art" data-play="${esc(beat.id)}" role="button" tabindex="0" aria-label="Play ${esc(beat.title)}">
-      ${artHTML(beat)}
+      ${artHTML(beat, { catalog: true })}
       ${beat.exclusiveSold ? '<span class="beat-badge sold">Exclusive sold</span>' : beat.published === false ? '<span class="beat-badge">Draft</span>' : ''}
       <button class="play-fab" aria-label="Play ${esc(beat.title)}" tabindex="-1">
         <svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 4l13 8-13 8z"/></svg>
@@ -422,6 +429,17 @@ function syncPlayingStates() {
   });
 }
 
+function syncPlayerSpacing() {
+  const player = $('#player');
+  if (!player?.classList.contains('open')) return;
+  const padding = window.innerWidth <= 860
+    ? Math.ceil(player.getBoundingClientRect().height) + 16
+    : 84;
+  document.body.style.paddingBottom = `${padding}px`;
+}
+window.addEventListener('resize', syncPlayerSpacing);
+document.fonts?.ready.then(syncPlayerSpacing);
+
 function playBeat(id) {
   const beat = BEATS.find((b) => b.id === id);
   if (!beat || !beat.preview) {
@@ -463,7 +481,7 @@ function playBeat(id) {
     toast('Tap anywhere to start audio');
   });
   $('#player').classList.add('open');
-  document.body.style.paddingBottom = '84px';
+  syncPlayerSpacing();
   syncPlayingStates();
 }
 

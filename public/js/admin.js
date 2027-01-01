@@ -61,6 +61,7 @@ async function showApp() {
   const cfgRes = await fetch('/api/config');
   CONFIG = await cfgRes.json();
   renderPayStatus();
+  renderOneShotFields();
   await Promise.all([loadStats(), loadBeats(), loadOrders()]);
 }
 
@@ -317,11 +318,112 @@ function readDuration(file) {
   probe.addEventListener('error', () => URL.revokeObjectURL(url));
 }
 
+/* ---------- kit one-shot previews ---------- */
+
+function oneShotGroups() {
+  return Array.isArray(CONFIG?.oneShotGroups) ? CONFIG.oneShotGroups : [];
+}
+
+function renderOneShotFields() {
+  const host = $('#oneShotGroups');
+  if (!host) return;
+  host.innerHTML = oneShotGroups().map((group) => `<details class="one-shot-admin-group">
+    <summary data-one-shot-summary="${esc(group.key)}">${esc(group.label)} · 0/${group.count}</summary>
+    <div class="one-shot-admin-slots">${Array.from({ length: group.count }, (_, index) => {
+      const number = index + 1;
+      const id = `${group.key}-${number}`;
+      const defaultName = `${group.singular} ${number}`;
+      return `<div class="one-shot-admin-slot" data-one-shot-slot="${esc(id)}" data-existing="0">
+        <div>
+          <label for="oneShotName_${esc(id)}">${esc(defaultName)} name</label>
+          <input class="input" id="oneShotName_${esc(id)}" data-one-shot-name="${esc(id)}" maxlength="80" value="${esc(defaultName)}">
+        </div>
+        <div>
+          <label for="oneShotFile_${esc(id)}">Separate preview file</label>
+          <input class="input" type="file" id="oneShotFile_${esc(id)}" data-one-shot-file="${esc(id)}" accept=".mp3,.wav,audio/mpeg,audio/wav">
+        </div>
+        <div class="one-shot-admin-meta" data-one-shot-meta="${esc(id)}">No preview uploaded</div>
+        <label class="one-shot-admin-remove" data-one-shot-remove-wrap="${esc(id)}" hidden><input type="checkbox" data-one-shot-remove="${esc(id)}"> Remove this preview</label>
+      </div>`;
+    }).join('')}</div>
+  </details>`).join('');
+}
+
+function updateOneShotCounts() {
+  const host = $('#oneShotGroups');
+  if (!host) return;
+  for (const group of oneShotGroups()) {
+    const slots = $$('[data-one-shot-slot]', host).filter((el) => el.dataset.oneShotSlot.startsWith(`${group.key}-`));
+    const count = slots.filter((el) => {
+      const id = el.dataset.oneShotSlot;
+      const file = $(`[data-one-shot-file="${id}"]`, el);
+      const remove = $(`[data-one-shot-remove="${id}"]`, el);
+      return file?.files?.length > 0 || (el.dataset.existing === '1' && !remove?.checked);
+    }).length;
+    const summary = $(`[data-one-shot-summary="${group.key}"]`, host);
+    if (summary) summary.textContent = `${group.label} · ${count}/${group.count}`;
+  }
+}
+
+function syncOneShotFields(beat) {
+  const host = $('#oneShotGroups');
+  if (!host) return;
+  const shots = Array.isArray(beat?.oneShots) ? beat.oneShots : [];
+  $$('[data-one-shot-slot]', host).forEach((el) => {
+    const id = el.dataset.oneShotSlot;
+    const existing = shots.find((shot) => shot.id === id);
+    const name = $(`[data-one-shot-name="${id}"]`, el);
+    const file = $(`[data-one-shot-file="${id}"]`, el);
+    const meta = $(`[data-one-shot-meta="${id}"]`, el);
+    const removeWrap = $(`[data-one-shot-remove-wrap="${id}"]`, el);
+    const remove = $(`[data-one-shot-remove="${id}"]`, el);
+    el.dataset.existing = existing ? '1' : '0';
+    if (name) name.value = existing?.name || name.defaultValue;
+    if (file) file.value = '';
+    if (meta) meta.textContent = existing ? 'Current preview on server — choose a new file to replace' : 'No preview uploaded';
+    if (removeWrap) removeWrap.hidden = !existing;
+    if (remove) {
+      remove.checked = false;
+      remove.disabled = false;
+    }
+  });
+  updateOneShotCounts();
+}
+
+$('#oneShotGroups')?.addEventListener('change', (event) => {
+  const input = event.target;
+  if (input.matches('[data-one-shot-file]')) {
+    const id = input.dataset.oneShotFile;
+    const file = input.files?.[0];
+    if (file && (!/\.(mp3|wav)$/i.test(file.name) || file.size > 1024 * 1024 * 1024)) {
+      toast('One-shot previews must be MP3 or WAV and no larger than 1 GB', true);
+      input.value = '';
+    }
+    const slot = input.closest('[data-one-shot-slot]');
+    const meta = $(`[data-one-shot-meta="${id}"]`, slot);
+    const pickedFile = input.files?.[0];
+    const remove = $(`[data-one-shot-remove="${id}"]`, slot);
+    if (remove) {
+      remove.checked = false;
+      remove.disabled = !!pickedFile;
+    }
+    if (meta) {
+      meta.textContent = pickedFile
+        ? `${pickedFile.name} · ${fmtBytes(pickedFile.size)}`
+        : slot?.dataset.existing === '1' ? 'Current preview on server — choose a new file to replace' : 'No preview uploaded';
+    }
+    updateOneShotCounts();
+  }
+  if (input.matches('[data-one-shot-remove]')) updateOneShotCounts();
+});
+
 /* ---------- form ---------- */
 
 function syncKindFields() {
   const kind = $('#kind')?.value || 'beat';
   const isBeat = kind === 'beat';
+  const oneShotFields = $('#oneShotFields');
+  if (oneShotFields) oneShotFields.hidden = kind !== 'kit';
   const s = $('#singleFields');
   const t = $('#tierFields');
   if (s) s.hidden = isBeat;
@@ -345,6 +447,7 @@ function resetForm() {
   $('#kind').value = 'beat';
   $('#format').value = '';
   ['mp3', 'wav', 'stems', 'cover'].forEach((k) => setPicked(k, null));
+  syncOneShotFields(null);
   syncKindFields();
   $('#formTitle').textContent = 'Upload a product';
   $('#saveBtn').textContent = 'Publish beat';
@@ -380,6 +483,7 @@ function startEdit(id) {
     if (meta && b.has?.[k]) meta.textContent = 'Current file on server — choose a new one to replace';
     if (meta && k === 'cover' && b.cover) meta.textContent = 'Current cover on server — choose a new one to replace';
   });
+  syncOneShotFields(b);
   $('#formTitle').textContent = 'Edit product';
   $('#saveBtn').textContent = 'Save changes';
   $('#cancelEdit').hidden = false;
@@ -438,6 +542,17 @@ $('#beatForm')?.addEventListener('submit', (e) => {
   ['mp3', 'wav', 'stems', 'cover'].forEach((k) => {
     if (picked[k]) fd.append(k, picked[k]);
   });
+  if (kind === 'kit') {
+    $$('[data-one-shot-slot]').forEach((slot) => {
+      const id = slot.dataset.oneShotSlot;
+      const name = $(`[data-one-shot-name="${id}"]`, slot);
+      const file = $(`[data-one-shot-file="${id}"]`, slot);
+      const remove = $(`[data-one-shot-remove="${id}"]`, slot);
+      fd.append(`oneShotName_${id}`, name?.value.trim() || '');
+      if (file?.files?.[0]) fd.append(`oneShot_${id}`, file.files[0]);
+      if (remove?.checked) fd.append(`oneShotRemove_${id}`, 'true');
+    });
+  }
 
   const url = editingId ? `/api/admin/beats/${editingId}` : '/api/admin/beats';
   const method = editingId ? 'PATCH' : 'POST';

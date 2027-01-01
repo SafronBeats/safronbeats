@@ -64,6 +64,41 @@ async function withServer(scenario, provider, options, fn) {
   const beats = makeBeats();
   const orders = [];
 
+  if (options.exclusive) {
+    beats[0].wav = 'unused.wav';
+    beats[0].stems = 'unused.stems';
+    beats[0].prices.exclusive = 99.95;
+  }
+  const seedOrder = (id, tier, amount, files, createdAt = new Date().toISOString()) => ({
+    id,
+    items: [{ beatId: beats[0].id, slug: beats[0].slug, title: beats[0].title, kind: 'beat', tier, tierName: tier === 'exclusive' ? 'Exclusive Rights' : 'Basic Lease', amount, files, licenseNo: `SB-${id}` }],
+    subtotal: amount,
+    bundleDiscount: 0,
+    total: amount,
+    currency: 'USD',
+    buyer: { name: 'Seed Buyer', email: 'buyer@example.com', country: '' },
+    provider: 'demo',
+    providerRef: 'manual',
+    status: 'pending',
+    createdAt,
+  });
+  if (options.seedExclusiveConflict) {
+    beats[0].exclusiveSold = true;
+    orders.push(
+      seedOrder('seed-exclusive', 'exclusive', 99.95, ['mp3', 'wav', 'stems']),
+      seedOrder('seed-basic', 'basic', 9.95, ['mp3']),
+    );
+  }
+  if (options.seedStaleExclusive) {
+    orders.push(seedOrder('seed-stale-exclusive', 'exclusive', 99.95, ['mp3', 'wav', 'stems'], new Date(Date.now() - 16 * 60 * 1000).toISOString()));
+  }
+  if (options.seedStripeExclusiveConflict) {
+    beats[0].exclusiveSold = true;
+    const order = seedOrder('seed-stripe-exclusive', 'exclusive', 99.95, ['mp3', 'wav', 'stems']);
+    Object.assign(order, { provider: 'stripe', providerSessionId: 'cs_seed_exclusive', providerRef: 'cs_seed_exclusive' });
+    orders.push(order);
+  }
+
   if (options.legacy || options.legacyValid) {
     orders.push({
       id: 'legacy-order',
@@ -92,7 +127,15 @@ async function withServer(scenario, provider, options, fn) {
   }
 
   fs.writeFileSync(dbPath, JSON.stringify({ beats, orders, meta: { secret: 'test-only-secret' } }, null, 2));
-  fs.writeFileSync(statePath, JSON.stringify(initialState(options.legacy || options.legacyValid), null, 2));
+  const mockState = initialState(options.legacy || options.legacyValid);
+  if (options.seedStripeExclusiveConflict) {
+    mockState.currentStripeSession = {
+      id: 'cs_seed_exclusive', status: 'complete', payment_status: 'paid', amount_total: 9995, currency: 'usd',
+      client_reference_id: 'seed-stripe-exclusive', metadata: { orderId: 'seed-stripe-exclusive' },
+      payment_intent: 'pi_seed_exclusive', customer_email: 'buyer@example.com',
+    };
+  }
+  fs.writeFileSync(statePath, JSON.stringify(mockState, null, 2));
 
   const port = nextPort++;
   const base = `http://127.0.0.1:${port}`;
@@ -111,6 +154,7 @@ async function withServer(scenario, provider, options, fn) {
       PAYPAL_CLIENT_ID: provider === 'paypal' ? 'test-client' : '',
       PAYPAL_SECRET: provider === 'paypal' ? 'test-secret' : '',
       ALLOW_DEMO_CHECKOUT: options.allowDemo ? 'true' : 'false',
+      ADMIN_PASSWORD: 'test-admin',
       STORE_URL: '',
       NODE_ENV: 'test',
     },
@@ -127,7 +171,7 @@ async function withServer(scenario, provider, options, fn) {
     const text = await res.text();
     let data = null;
     try { data = JSON.parse(text); } catch {}
-    return { status: res.status, data, text, location: res.headers.get('location') || '' };
+    return { status: res.status, data, text, location: res.headers.get('location') || '', setCookie: res.headers.get('set-cookie') || '' };
   };
   const checkout = (chosenProvider, count = 4) => request('/api/checkout', {
     method: 'POST',
@@ -138,11 +182,20 @@ async function withServer(scenario, provider, options, fn) {
       provider: chosenProvider,
     }),
   });
+  const checkoutTier = (tier, beatIndex = 0, chosenProvider = 'stripe') => request('/api/checkout', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      items: [{ beatId: beats[beatIndex].id, tier }],
+      buyer: { name: 'Test Buyer', email: 'buyer@example.com', country: '' },
+      provider: chosenProvider,
+    }),
+  });
   const latestOrder = () => {
     const db = readDb();
     return db.orders[db.orders.length - 1];
   };
-  const ctx = { base, beats, checkout, request, readDb, readState, latestOrder };
+  const ctx = { base, beats, checkout, checkoutTier, request, readDb, readState, latestOrder };
 
   try {
     let healthy = false;
@@ -369,8 +422,28 @@ async function run() {
     assert.equal(ctx.latestOrder().paymentReview, undefined);
   });
 
+  await withServer('paypal_capture_pending', 'paypal', {}, async (ctx) => {
+    await ctx.checkout('paypal');
+    const order = ctx.latestOrder();
+    const token = order.providerOrderId;
+    const pathName = `/checkout/paypal/return?order=${order.id}&token=${encodeURIComponent(token)}`;
+    const first = await ctx.request(pathName);
+    assert.match(first.location, /error=capture/);
+    assert.equal(ctx.latestOrder().status, 'pending');
+    assert.equal(ctx.latestOrder().paymentReview, undefined, 'explicit PENDING must remain retryable');
+    const retry = await ctx.request(pathName);
+    assert.match(retry.location, /new=1/);
+    assert.equal(ctx.latestOrder().status, 'paid');
+    assert.equal(ctx.readState().paypalCaptures, 2);
+    assert.ok(ctx.readDb().beats.every((b) => b.sales === 1));
+    const captures = ctx.readState().paypalCaptures;
+    await ctx.request(pathName);
+    assert.equal(ctx.readState().paypalCaptures, captures, 'paid replay must not capture again');
+    assert.ok(ctx.readDb().beats.every((b) => b.sales === 1));
+  });
+
   for (const [scenario, reason] of [
-    ['paypal_capture_pending', 'capture_not_completed'],
+    ['paypal_identity_mismatch', 'order_identity_mismatch'],
     ['paypal_amount_mismatch', 'amount_mismatch'],
     ['paypal_currency_mismatch', 'currency_mismatch'],
     ['paypal_reference_mismatch', 'order_reference_mismatch'],
@@ -401,6 +474,101 @@ async function run() {
     const correct = await ctx.request(`/checkout/paypal/return?order=${order.id}&token=${encodeURIComponent(token)}`);
     assert.match(correct.location, /new=1/);
     assert.equal(ctx.latestOrder().status, 'paid');
+  });
+
+  await withServer('exclusive_checkout_conflict', 'stripe', { exclusive: true }, async (ctx) => {
+    const first = await ctx.checkoutTier('exclusive');
+    assert.equal(first.status, 200);
+    const order = ctx.latestOrder();
+    const sessionId = ctx.readState().createdStripeSessionId;
+    assert.equal((await ctx.checkoutTier('exclusive')).status, 409);
+    assert.equal((await ctx.checkoutTier('basic')).status, 409);
+    const quote = await ctx.request('/api/checkout/quote', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ items: [{ beatId: ctx.beats[0].id, tier: 'basic' }] }),
+    });
+    assert.equal(quote.status, 409);
+    assert.equal(ctx.readDb().orders.length, 1);
+    const pathName = `/checkout/stripe/success?order=${order.id}&session_id=${sessionId}`;
+    const returned = await ctx.request(pathName);
+    assert.match(returned.location, /new=1/);
+    assert.equal(ctx.readDb().orders[0].status, 'paid');
+    assert.equal(ctx.readDb().beats[0].exclusiveSold, true);
+    assert.equal(ctx.readDb().beats[0].sales, 1);
+    const retrieves = ctx.readState().stripeRetrieves;
+    await ctx.request(pathName);
+    assert.equal(ctx.readState().stripeRetrieves, retrieves);
+    assert.equal(ctx.readDb().beats[0].sales, 1);
+    assert.equal((await ctx.checkoutTier('basic')).status, 400);
+    assert.equal(ctx.readDb().orders.length, 1);
+  });
+
+  await withServer('exclusive_concurrent_checkout', 'stripe', { exclusive: true }, async (ctx) => {
+    const responses = await Promise.all([ctx.checkoutTier('exclusive'), ctx.checkoutTier('exclusive')]);
+    assert.deepEqual(responses.map((response) => response.status).sort((a, b) => a - b), [200, 409]);
+    assert.equal(ctx.readDb().orders.length, 1);
+  });
+
+  await withServer('exclusive_existing_nonexclusive_allowed', 'stripe', { exclusive: true }, async (ctx) => {
+    assert.equal((await ctx.checkoutTier('basic')).status, 200);
+    assert.equal((await ctx.checkoutTier('exclusive')).status, 200, 'an existing non-exclusive checkout must not block an exclusive sale');
+    assert.equal((await ctx.checkoutTier('basic')).status, 409, 'new leases must stop while an exclusive checkout is pending');
+    assert.equal(ctx.readDb().orders.length, 2);
+  });
+
+  await withServer('exclusive_stale_checkout_expires', 'stripe', { exclusive: true, seedStaleExclusive: true }, async (ctx) => {
+    assert.equal((await ctx.checkoutTier('exclusive')).status, 200, 'an abandoned hold must expire after the quote window');
+    assert.equal(ctx.readDb().orders.length, 2);
+    assert.equal((await ctx.checkoutTier('basic')).status, 409, 'the replacement active checkout must still block new leases');
+  });
+
+  await withServer('exclusive_duplicate_lines', 'stripe', { exclusive: true }, async (ctx) => {
+    const checkoutLines = (tiers) => ctx.request('/api/checkout', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        items: tiers.map((tier) => ({ beatId: ctx.beats[0].id, tier })),
+        buyer: { name: 'Test Buyer', email: 'buyer@example.com', country: '' }, provider: 'stripe',
+      }),
+    });
+    assert.equal((await checkoutLines(['exclusive', 'basic'])).status, 400);
+    assert.equal((await checkoutLines(['exclusive', 'exclusive'])).status, 400);
+    assert.equal(ctx.readDb().orders.length, 0);
+    assert.equal(ctx.readState().stripeCreates.length, 0);
+  });
+
+  await withServer('exclusive_fulfillment_conflict', 'none', { exclusive: true, seedExclusiveConflict: true }, async (ctx) => {
+    const login = await ctx.request('/api/admin/login', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ password: 'test-admin' }),
+    });
+    assert.equal(login.status, 200);
+    const cookie = login.setCookie.split(';')[0];
+    const basic = await ctx.request('/api/admin/orders/seed-basic/mark-paid', { method: 'POST', headers: { cookie } });
+    assert.equal(basic.status, 200);
+    assert.equal(basic.data.order.status, 'paid', 'existing non-exclusive licenses remain valid');
+    assert.equal(ctx.readDb().beats[0].sales, 1);
+    const exclusive = await ctx.request('/api/admin/orders/seed-exclusive/mark-paid', { method: 'POST', headers: { cookie } });
+    assert.equal(exclusive.status, 200);
+    assert.equal(exclusive.data.order.status, 'pending');
+    assert.equal(exclusive.data.order.paymentReview.reason, 'exclusive_already_sold');
+    assert.equal(exclusive.data.order.note, 'Marked paid manually in the admin panel.', 'confirmation evidence must survive a fulfillment conflict');
+    assert.equal(ctx.readDb().beats[0].sales, 1, 'conflicting exclusive fulfillment must not increment sales');
+  });
+
+  await withServer('exclusive_provider_evidence_conflict', 'stripe', { exclusive: true, seedStripeExclusiveConflict: true }, async (ctx) => {
+    const pathName = '/checkout/stripe/success?order=seed-stripe-exclusive&session_id=cs_seed_exclusive';
+    const returned = await ctx.request(pathName);
+    assert.match(returned.location, /error=verify/);
+    const order = ctx.readDb().orders.find((entry) => entry.id === 'seed-stripe-exclusive');
+    assert.equal(order.status, 'pending');
+    assert.equal(order.paymentReview.reason, 'exclusive_already_sold');
+    assert.equal(order.providerSessionId, 'cs_seed_exclusive');
+    assert.equal(order.providerRef, 'pi_seed_exclusive');
+    assert.equal(order.providerPaymentId, 'pi_seed_exclusive');
+    assert.equal(order.payerEmail, 'buyer@example.com');
+    assert.equal(ctx.readDb().beats[0].sales, 0);
+    const retrieves = ctx.readState().stripeRetrieves;
+    await ctx.request(pathName);
+    assert.equal(ctx.readState().stripeRetrieves, retrieves, 'review latch must prevent duplicate provider retrieval');
   });
 
   await withServer('demo_rejected_with_stripe', 'stripe', { stripeConfigured: true }, async (ctx) => {

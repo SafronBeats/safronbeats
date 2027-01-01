@@ -12,8 +12,16 @@ const db = require('./lib/db');
 const licenses = require('./lib/licenses');
 const paypal = require('./lib/paypal');
 const stripe = require('./lib/stripe');
-const { MAX_QUOTE_ITEMS, createQuoteStore, publicQuote } = require('./lib/checkout-quotes');
+const { QUOTE_TTL_MS, MAX_QUOTE_ITEMS, createQuoteStore, publicQuote } = require('./lib/checkout-quotes');
 const { MediaOptimizer, COVER_WIDTHS } = require('./lib/media-optimizer');
+const {
+  ONE_SHOT_GROUPS,
+  ONE_SHOT_SLOTS,
+  getOneShotSlot,
+  oneShotFileField,
+  oneShotNameField,
+  oneShotRemoveField,
+} = require('./lib/one-shots');
 
 const ROOT = __dirname;
 const PUBLIC_DIR = path.join(ROOT, 'public');
@@ -135,6 +143,41 @@ function money(n) {
   return Math.round(Number(n || 0) * 100) / 100;
 }
 
+function storedOneShot(shot) {
+  const definition = getOneShotSlot(shot?.id);
+  if (!definition || typeof shot.file !== 'string' || !shot.file.trim()) return null;
+  return {
+    id: definition.id,
+    name: String(shot.name || definition.defaultName).trim().slice(0, 80) || definition.defaultName,
+    file: shot.file.trim(),
+  };
+}
+
+function publicOneShots(b) {
+  const shots = Array.isArray(b.oneShots) ? b.oneShots : [];
+  return shots.map(storedOneShot).filter(Boolean).slice(0, ONE_SHOT_SLOTS.length).map((shot) => {
+    const definition = getOneShotSlot(shot.id);
+    return {
+      id: shot.id,
+      group: definition.group,
+      slot: definition.slot,
+      name: shot.name,
+      url: `/media/one-shot/${encodeURIComponent(b.id)}/${encodeURIComponent(shot.id)}?v=${encodeURIComponent(mediaOptimizer.version(shot.file))}`,
+    };
+  });
+}
+
+function hasOneShotUploads(files) {
+  return ONE_SHOT_SLOTS.some((slot) => files?.[oneShotFileField(slot.id)]?.length);
+}
+
+function removeOneShotFile(relativePath) {
+  try {
+    const absolute = mediaOptimizer.resolve(relativePath);
+    if (fs.existsSync(absolute)) fs.unlinkSync(absolute);
+  } catch (_) {}
+}
+
 function publicBeat(b, { includeUnpublished = false } = {}) {
   if (!b.published && !includeUnpublished) return null;
   const prices = {};
@@ -157,6 +200,7 @@ function publicBeat(b, { includeUnpublished = false } = {}) {
     cover: b.cover ? `/media/cover/${b.id}?v=${encodeURIComponent(mediaOptimizer.version(b.cover))}` : null,
     coverOptimize: b.cover ? extOf(b.cover) !== '.gif' : false,
     preview: b.mp3 ? `/media/preview/${b.id}?v=${encodeURIComponent(mediaOptimizer.version(b.mp3))}` : null,
+    oneShots: kind === 'kit' ? publicOneShots(b) : [],
     has: { mp3: !!b.mp3, wav: !!b.wav, stems: !!b.stems, archive: !!b.stems },
     prices,
     price: kind === 'beat' ? null : single,
@@ -189,6 +233,7 @@ function storeConfig() {
     },
     paypalMode: paypal.envName(),
     tiers: licenses.PUBLIC_TIERS,
+    oneShotGroups: ONE_SHOT_GROUPS,
   };
 }
 
@@ -202,7 +247,7 @@ const upload = multer({
     filename: (req, file, cb) =>
       cb(null, `${Date.now()}-${crypto.randomBytes(4).toString('hex')}-${safeBase(file.originalname)}`),
   }),
-  limits: { fileSize: 1024 * 1024 * 1024, files: 8 },
+  limits: { fileSize: 1024 * 1024 * 1024, files: 40 },
   fileFilter: (req, file, cb) => {
     const ext = extOf(file.originalname);
     const field = file.fieldname;
@@ -219,14 +264,15 @@ const beatUpload = upload.fields([
   { name: 'wav', maxCount: 1 },
   { name: 'stems', maxCount: 1 },
   { name: 'cover', maxCount: 1 },
+  ...ONE_SHOT_SLOTS.map((slot) => ({ name: oneShotFileField(slot.id), maxCount: 1 })),
 ]);
 
 function moveInto(beatId, tmpFile, kind) {
   if (!tmpFile) return null;
   const dir = path.join(UPLOAD_DIR, beatId);
-  fs.mkdirSync(dir, { recursive: true });
   const ext = extOf(tmpFile.originalname) || '.bin';
   const dest = path.join(dir, `${kind}${ext}`);
+  fs.mkdirSync(path.dirname(dest), { recursive: true });
   fs.renameSync(tmpFile.path, dest);
   if (kind === 'cover' || kind === 'preview') mediaOptimizer.cleanupBeat(beatId);
   return path.relative(UPLOAD_DIR, dest).split(path.sep).join('/');
@@ -309,6 +355,34 @@ app.get('/media/preview/:id', async (req, res) => {
   }
 });
 
+app.get('/media/one-shot/:id/:shotId', (req, res) => {
+  const dbx = db.load();
+  const admin = isAdmin(req);
+  const beat = dbx.beats.find((b) => b.id === req.params.id && b.kind === 'kit' && (b.published || admin));
+  const shot = beat && (Array.isArray(beat.oneShots) ? beat.oneShots : [])
+    .map(storedOneShot)
+    .filter(Boolean)
+    .find((item) => item.id === req.params.shotId);
+  if (!shot) return res.status(404).end();
+
+  let original;
+  try {
+    original = mediaOptimizer.resolve(shot.file);
+  } catch {
+    return res.status(404).end();
+  }
+  if (!fs.existsSync(original)) return res.status(404).end();
+  const version = mediaOptimizer.version(shot.file);
+  res.setHeader('X-Media-Optimized', 'original');
+  if (beat.published) {
+    mediaOptimizer.cacheControl(res, req.query.v, version);
+  } else {
+    res.setHeader('Cache-Control', 'private, no-store, max-age=0');
+    res.setHeader('Vary', 'Cookie');
+  }
+  return res.sendFile(original);
+});
+
 app.get('/media/cover/:id', async (req, res) => {
   const dbx = db.load();
   const beat = dbx.beats.find((b) => b.id === req.params.id);
@@ -341,13 +415,29 @@ app.get('/media/cover/:id', async (req, res) => {
 /* ------------------------------------------------------------------ */
 
 const checkoutQuotes = createQuoteStore();
+const EXCLUSIVE_CHECKOUT_HOLD_MS = QUOTE_TTL_MS;
+
+function hasActiveExclusiveCheckout(dbx, beatId) {
+  const now = Date.now();
+  return dbx.orders.some((order) => {
+    if (order.status !== 'pending' || !(order.items || []).some((item) => item.beatId === beatId && item.tier === 'exclusive')) return false;
+    const createdAt = Date.parse(order.createdAt || '');
+    // Abandoned checkouts get only the quote window as a hold. Fulfillment
+    // still rechecks exclusivity after payment, so an old remote return cannot
+    // create a second paid exclusive order.
+    return !Number.isFinite(createdAt) || now - createdAt < EXCLUSIVE_CHECKOUT_HOLD_MS;
+  });
+}
 
 function priceCartItems(items, dbx) {
   const lines = [];
+  const seenBeatIds = new Set();
   for (const raw of items) {
     if (!raw || typeof raw !== 'object') throw httpError(400, 'Invalid cart item.');
     const beat = dbx.beats.find((b) => b.id === raw.beatId || b.slug === raw.beatId);
     if (!beat) throw httpError(400, 'A product in your cart is no longer available.');
+    if (seenBeatIds.has(beat.id)) throw httpError(400, 'Each product can appear only once in your cart.');
+    seenBeatIds.add(beat.id);
     if (!beat.published) throw httpError(400, `"${beat.title}" is not on sale yet.`);
     const kind = beat.kind === 'kit' || beat.kind === 'plugin' ? beat.kind : 'beat';
 
@@ -371,6 +461,7 @@ function priceCartItems(items, dbx) {
     const tier = licenses.TIER_MAP[raw.tier];
     if (!tier) throw httpError(400, 'Unknown license tier.');
     if (beat.exclusiveSold) throw httpError(400, `"${beat.title}" has already been sold exclusively.`);
+    if (hasActiveExclusiveCheckout(dbx, beat.id)) throw httpError(409, `"${beat.title}" is already in another exclusive checkout.`);
     if (tier.files.includes('wav') && !beat.wav) {
       throw httpError(400, `"${beat.title}" has no WAV file uploaded yet — choose the Basic lease or ask for the WAV tier to be enabled.`);
     }
@@ -508,6 +599,9 @@ function stripeSessionMismatch(order, session, sessionId) {
 }
 
 function payPalCaptureMismatch(order, result) {
+  const storedToken = order.providerOrderId || order.providerRef;
+  if (!result.orderId || result.orderId !== storedToken) return 'order_identity_mismatch';
+  if (result.status === 'PENDING' || result.captureStatus === 'PENDING') return 'capture_pending';
   if (result.status !== 'COMPLETED' || result.captureStatus !== 'COMPLETED' || !result.captureId) return 'capture_not_completed';
   const expectedCents = paymentCents(order.total);
   const capturedCents = paymentCents(result.amount);
@@ -525,9 +619,20 @@ function fulfill(order, extra = {}, { allowReview = false } = {}) {
   if (stored.status === 'paid') return stored;
   if (stored.status !== 'pending') return stored;
   if (stored.paymentReview && !allowReview) return stored;
+  // Preserve provider confirmation evidence even when fulfillment needs review.
+  Object.assign(stored, extra);
+  const exclusiveConflict = stored.items.some((item) => {
+    if (item.tier !== 'exclusive') return false;
+    const beat = dbx.beats.find((b) => b.id === item.beatId);
+    const otherPaidExclusive = dbx.orders.some((order) => order.id !== stored.id && order.status === 'paid' && (order.items || []).some((other) => other.beatId === item.beatId && other.tier === 'exclusive'));
+    return !!((beat && beat.exclusiveSold) || otherPaidExclusive);
+  });
+  if (exclusiveConflict) {
+    flagPaymentReview(stored, stored.provider || 'unknown', 'exclusive_already_sold');
+    return stored;
+  }
   stored.status = 'paid';
   stored.paidAt = new Date().toISOString();
-  Object.assign(stored, extra);
   stored.paymentReview = null;
   for (const item of stored.items) {
     const beat = dbx.beats.find((b) => b.id === item.beatId);
@@ -647,6 +752,7 @@ app.get('/checkout/paypal/return', (req, res) => {
         return res.redirect(`/order/${orderId}?error=verify`);
       }
       const mismatch = payPalCaptureMismatch(latest, result);
+      if (mismatch === 'capture_pending') return res.redirect(`/order/${orderId}?error=capture`);
       if (mismatch) return rejectPayment(latest, 'paypal', mismatch, res);
       const fulfilled = fulfill(latest, {
         providerOrderId: latest.providerOrderId || latest.providerRef || token,
@@ -859,7 +965,7 @@ app.get('/api/admin/beats', requireAdmin, (req, res) => {
   res.json({ beats: dbx.beats.map((b) => publicBeat(b, { includeUnpublished: true })).filter(Boolean) });
 });
 
-app.post('/api/admin/beats', requireAdmin, beatUpload, (req, res) => {
+app.post('/api/admin/beats', requireAdmin, beatUpload, (req, res, next) => {
   try {
     const body = req.body || {};
     if (!String(body.title || '').trim()) throw httpError(400, 'A beat title is required.');
@@ -867,8 +973,24 @@ app.post('/api/admin/beats', requireAdmin, beatUpload, (req, res) => {
     if (kind !== 'beat' && !req.files?.stems?.[0]) {
       throw httpError(400, kind === 'kit' ? 'Upload the kit as a ZIP or RAR — that file is the product.' : 'Upload the plugin as a ZIP or RAR — that file is the product.');
     }
+    if (kind !== 'kit' && hasOneShotUploads(req.files)) {
+      throw httpError(400, 'One-shot previews can only be uploaded for sample kits.');
+    }
     const beatId = db.id(8);
     const files = req.files || {};
+    const oneShots = [];
+    if (kind === 'kit') {
+      for (const definition of ONE_SHOT_SLOTS) {
+        const file = files[oneShotFileField(definition.id)]?.[0];
+        if (!file) continue;
+        const requestedName = String(body[oneShotNameField(definition.id)] || '').trim();
+        oneShots.push({
+          id: definition.id,
+          name: (requestedName || definition.defaultName).slice(0, 80),
+          file: moveInto(beatId, file, `one-shots/${definition.id}`),
+        });
+      }
+    }
     const beat = {
       id: beatId,
       kind,
@@ -891,6 +1013,7 @@ app.post('/api/admin/beats', requireAdmin, beatUpload, (req, res) => {
       wav: moveInto(beatId, files.wav?.[0], 'wav'),
       stems: moveInto(beatId, files.stems?.[0], 'stems'),
       cover: moveInto(beatId, files.cover?.[0], 'cover'),
+      oneShots,
       published: String(body.published || 'true') !== 'false',
       demo: String(body.demo || '') === 'true',
       exclusiveSold: false,
@@ -915,15 +1038,33 @@ app.patch('/api/admin/beats/:id', requireAdmin, beatUpload, (req, res, next) => 
     if (!beat) throw httpError(404, 'Beat not found');
     const body = req.body || {};
     const files = req.files || {};
+    const intendedKind = body.kind && ['beat', 'kit', 'plugin'].includes(String(body.kind))
+      ? String(body.kind)
+      : beat.kind;
 
-    if (body.kind && ['beat', 'kit', 'plugin'].includes(String(body.kind))) {
-      beat.kind = String(body.kind);
+    // Reject the whole payload before mutating the cached product or moving files.
+    if (intendedKind !== 'kit' && hasOneShotUploads(files)) {
+      throw httpError(400, 'One-shot previews can only be uploaded for sample kits.');
     }
+    if (intendedKind === 'kit') {
+      for (const definition of ONE_SHOT_SLOTS) {
+        const replacement = files[oneShotFileField(definition.id)]?.[0];
+        const remove = String(body[oneShotRemoveField(definition.id)] || '') === 'true';
+        if (replacement && remove) {
+          throw httpError(400, `Choose either a replacement or removal for ${definition.id}, not both.`);
+        }
+      }
+    }
+    const prices = body.prices !== undefined || body.price_basic !== undefined ? parsePrices(body) : null;
+    const title = String(body.title || '').trim();
+    const slug = title && body.title !== beat.title ? db.uniqueSlug(title.slice(0, 120), beat.id) : null;
+
+    beat.kind = intendedKind;
     if (body.format !== undefined) beat.format = String(body.format).slice(0, 60);
 
-    if (String(body.title || '').trim() && body.title !== beat.title) {
-      beat.title = String(body.title).trim().slice(0, 120);
-      beat.slug = db.uniqueSlug(beat.title, beat.id);
+    if (slug) {
+      beat.title = title.slice(0, 120);
+      beat.slug = slug;
     }
     for (const field of ['genre', 'mood', 'key', 'description']) {
       if (body[field] !== undefined) beat[field] = String(body[field]).slice(0, field === 'description' ? 1200 : 60);
@@ -933,7 +1074,7 @@ app.patch('/api/admin/beats/:id', requireAdmin, beatUpload, (req, res, next) => 
     if (body.tags !== undefined) {
       beat.tags = String(body.tags).split(',').map((t) => t.trim()).filter(Boolean).slice(0, 10);
     }
-    if (body.prices !== undefined || body.price_basic !== undefined) beat.prices = parsePrices(body);
+    if (prices) beat.prices = prices;
     if (body.published !== undefined) beat.published = String(body.published) !== 'false';
     if (body.exclusiveSold !== undefined) beat.exclusiveSold = String(body.exclusiveSold) === 'true';
 
@@ -947,6 +1088,32 @@ app.patch('/api/admin/beats/:id', requireAdmin, beatUpload, (req, res, next) => 
         } catch (_) {}
       }
       beat[field] = moveInto(beat.id, f, kind);
+    }
+
+    if (beat.kind === 'kit') {
+      const oneShots = (Array.isArray(beat.oneShots) ? beat.oneShots : []).map(storedOneShot).filter(Boolean);
+      for (const definition of ONE_SHOT_SLOTS) {
+        const file = files[oneShotFileField(definition.id)]?.[0];
+        const index = oneShots.findIndex((shot) => shot.id === definition.id);
+        const remove = String(body[oneShotRemoveField(definition.id)] || '') === 'true';
+        const requestedName = body[oneShotNameField(definition.id)];
+        if (file) {
+          if (index >= 0) removeOneShotFile(oneShots[index].file);
+          const replacement = {
+            id: definition.id,
+            name: String(requestedName || oneShots[index]?.name || definition.defaultName).trim().slice(0, 80) || definition.defaultName,
+            file: moveInto(beat.id, file, `one-shots/${definition.id}`),
+          };
+          if (index >= 0) oneShots[index] = replacement;
+          else oneShots.push(replacement);
+        } else if (index >= 0 && remove) {
+          removeOneShotFile(oneShots[index].file);
+          oneShots.splice(index, 1);
+        } else if (index >= 0 && requestedName !== undefined) {
+          oneShots[index].name = String(requestedName).trim().slice(0, 80) || definition.defaultName;
+        }
+      }
+      beat.oneShots = oneShots;
     }
     db.save();
     res.json({ beat: publicBeat(beat, { includeUnpublished: true }) });

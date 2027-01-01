@@ -160,6 +160,8 @@ async function testPendingAndDisplay() {
   check('Pay is disabled while the server quote is pending', () => {
     assert.equal(h.element('#payBtn').disabled, true);
     assert.equal(h.element('#payBtn').textContent, 'Loading checkout…');
+    assert.equal(h.element('#mobileTotalWrap').hidden, true);
+    assert.equal(h.element('#mobileTotal').textContent, '');
   });
 
   h.releaseQuote();
@@ -179,6 +181,8 @@ async function testPendingAndDisplay() {
     assert.ok(!summary.includes('Fake Tier'));
     assert.ok(!summary.includes('$0.01'));
     assert.equal(h.element('#total').textContent, '$9.95');
+    assert.equal(h.element('#mobileTotal').textContent, '$9.95');
+    assert.equal(h.element('#mobileTotalWrap').hidden, false);
     assert.equal(h.element('#payBtn').textContent, 'Pay $9.95');
     assert.equal(h.element('#payBtn').disabled, false);
     assert.equal(h.currentQuote().quoteId, 'q_test_123');
@@ -219,6 +223,8 @@ async function testQuoteFailure() {
     assert.equal(h.element('#payBtn').textContent, 'Checkout unavailable');
     assert.equal(h.element('#summary').innerHTML, '');
     assert.equal(h.element('#payMethods').innerHTML, '');
+    assert.equal(h.element('#mobileTotalWrap').hidden, true);
+    assert.equal(h.element('#mobileTotal').textContent, '');
   });
 }
 

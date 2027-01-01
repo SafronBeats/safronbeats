@@ -69,6 +69,9 @@ function renderSummary(quote) {
     .join('');
   const total = money(quote.total, quote.currency);
   $('#total').textContent = total;
+  const mobileTotal = $('#mobileTotal');
+  if (mobileTotal) mobileTotal.textContent = total;
+  if (mobileTotalWrap) mobileTotalWrap.hidden = false;
   $('#payBtn').textContent = `Pay ${total}`;
   $('#payBtn').disabled = false;
 }
@@ -177,6 +180,9 @@ $('#checkoutForm')?.addEventListener('submit', async (e) => {
 function bootFailed(err) {
   const message = err.message || 'Could not load checkout.';
   $('#checkoutError').textContent = message;
+  if (mobileTotalWrap) mobileTotalWrap.hidden = true;
+  const mobileTotal = $('#mobileTotal');
+  if (mobileTotal) mobileTotal.textContent = '';
   const btn = $('#payBtn');
   btn.disabled = true;
   btn.textContent = 'Checkout unavailable';
@@ -184,9 +190,11 @@ function bootFailed(err) {
 }
 
 const payBtn = $('#payBtn');
+const mobileTotalWrap = $('#mobileTotalWrap');
 if (payBtn) {
   payBtn.disabled = true;
   payBtn.textContent = 'Loading checkout…';
 }
+if (mobileTotalWrap) mobileTotalWrap.hidden = true;
 
 boot().catch(bootFailed);

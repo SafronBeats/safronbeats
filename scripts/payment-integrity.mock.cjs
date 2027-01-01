@@ -36,8 +36,8 @@ function paypalCaptureData(order, overrides = {}) {
   if (overrides.amount) capture.amount.value = overrides.amount;
   if (overrides.currency) capture.amount.currency_code = overrides.currency;
   return {
-    id: order.id,
-    status: 'COMPLETED',
+    id: overrides.orderId || order.id,
+    status: overrides.status || 'COMPLETED',
     payer: { email_address: 'buyer@example.com', name: { given_name: 'Test', surname: 'Buyer' } },
     purchase_units: [{
       reference_id: overrides.referenceId || order.referenceId,
@@ -139,7 +139,8 @@ global.fetch = async (url, opts = {}) => {
     }
     if (scenario === 'paypal_minimal_fallback') return json({ id: order.id, status: 'COMPLETED' });
     const overrides = {};
-    if (scenario === 'paypal_capture_pending') overrides.capture = { status: 'PENDING' };
+    if (scenario === 'paypal_capture_pending' && state.paypalCaptures === 1) overrides.capture = { status: 'PENDING' };
+    if (scenario === 'paypal_identity_mismatch') overrides.orderId = 'pp_wrong_identity';
     if (scenario === 'paypal_amount_mismatch') overrides.amount = '1.00';
     if (scenario === 'paypal_currency_mismatch') overrides.currency = 'CAD';
     if (scenario === 'paypal_reference_mismatch') overrides.referenceId = 'wrong-order';
